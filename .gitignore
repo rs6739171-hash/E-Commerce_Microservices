@@ -221,3 +221,25 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Environment variants (keep example templates)
+.env.*
+!.env.example
+!.env.template
+
+# IDE / Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Microservices / Local data & logs
+logs/
+*.db
+docker-compose.override.yml
