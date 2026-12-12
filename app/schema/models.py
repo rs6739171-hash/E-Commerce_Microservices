@@ -1,6 +1,6 @@
 from enum import Enum
 import random
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 def randowm_warehouse()->int:
     return random.randint(1,5)
@@ -15,14 +15,12 @@ class BaseProduct(BaseModel):
     min_length=3,max_length=100)
     price : float = Field(description="Price in USD", gt=0,le=1000)
     stock : int = Field(description="Units available in Warehouse",gt=0)
-    warehouse : int = Field(
-        description="Warehouse code : 1-5",default_factory=randowm_warehouse
-    )
     
-class ProductCreate(BaseProduct):
-    pass
-
 class ProductRead(BaseProduct):
+    id: int
+
+
+class ProductCreate(BaseProduct):
     pass
 
 class ProductUpdate(BaseModel):
