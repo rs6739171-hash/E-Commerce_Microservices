@@ -6,7 +6,7 @@ from app.database.session import ServiceDep
 from app.schema.models import ProductCreate, ProductRead, ProductUpdate
 from app.services.product import ProductService
 
-router = APIRouter()
+router = APIRouter(tags=["Products"])
 
 
 @router.get("/products", response_model=ProductRead)
