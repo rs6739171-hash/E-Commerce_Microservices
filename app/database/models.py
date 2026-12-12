@@ -23,5 +23,5 @@ class Product(SQLModel,table=True):
     name:str = Field(max_length=100)
     price:float = Field(gt=0)
     stock:int = Field(ge=0)
-    category : ProductCategory
+    category: ProductCategory | None = Field(default=None, description="Not necessary to provide the category")
     created_at : datetime = Field(default_factory=lambda:datetime.now(timezone.utc))
