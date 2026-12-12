@@ -1,4 +1,4 @@
-from app.schema.models import ProductCreate
+from app.schema.products import ProductCreate
 from app.database.models import Product
 from sqlalchemy.ext.asyncio import AsyncSession
 class ProductService:

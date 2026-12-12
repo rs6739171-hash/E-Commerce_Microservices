@@ -1,4 +1,4 @@
-from app.schema.models import ProductCreate, ProductUpdate
+from app.schema.products import ProductCreate, ProductUpdate
 from contextlib import contextmanager
 from typing import Any
 from pathlib import Path

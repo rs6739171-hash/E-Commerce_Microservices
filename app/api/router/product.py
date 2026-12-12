@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.database.models import Product
 from app.database.session import ServiceDep
-from app.schema.models import ProductCreate, ProductRead, ProductUpdate
+from app.schema.products import ProductCreate, ProductRead, ProductUpdate
 from app.services.product import ProductService
 
 router = APIRouter(tags=["Products"])

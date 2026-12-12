@@ -1,7 +1,7 @@
-from app.api.router import product
+from app.api import routers
 from contextlib import asynccontextmanager
 from app.database.session import create_db_tables
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI
 
 @asynccontextmanager
 async def lifespan(app:FastAPI):
@@ -9,4 +9,4 @@ async def lifespan(app:FastAPI):
     yield
 
 app = FastAPI(lifespan=lifespan)
-app.include_router(product.router)
+app.include_router(routers.router)

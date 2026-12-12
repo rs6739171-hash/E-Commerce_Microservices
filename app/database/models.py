@@ -1,3 +1,6 @@
+from pydantic import EmailStr
+from markdown_it.rules_block import table
+from app.schema.products import ProductStatus
 from datetime import datetime, timezone
 from enum import Enum
 from sqlmodel import SQLModel, Field
@@ -23,5 +26,11 @@ class Product(SQLModel,table=True):
     name:str = Field(max_length=100)
     price:float = Field(gt=0)
     stock:int = Field(ge=0)
-    category: ProductCategory | None = Field(default=None, description="Not necessary to provide the category")
+    status : ProductStatus = Field(default=ProductStatus.active)
     created_at : datetime = Field(default_factory=lambda:datetime.now(timezone.utc))
+
+class Seller(SQLModel,table=True):
+    id: int = Field(default=None,primary_key=True)
+    name:str
+    email:EmailStr
+    password:str
