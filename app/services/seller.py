@@ -17,6 +17,9 @@ pwd_context = CryptContext(schemes=["bcrypt"])
 class SellerService:
     def __init__(self,session:AsyncSession):
         self.session = session
+
+    async def get(self, id: int) -> Seller | None:
+        return await self.session.get(Seller, id)
     async def add(self,credentials:SellerCreate)->Seller:
         seller = Seller(
             **credentials.model_dump(exclude={"password"}),
@@ -40,8 +43,7 @@ class SellerService:
         token = generate_acess_token(
             {
                 "user":{
-                    "name":seller.name,
-                    "email":seller.email
+                    "id":seller.id
                 }
             }
         )

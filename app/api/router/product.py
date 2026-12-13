@@ -1,4 +1,4 @@
-from app.api.dependencies import ProductDep
+from app.api.dependencies import ProductDep,SellerDep
 from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -20,12 +20,13 @@ async def get_products(id: int, service: ProductDep) -> Product:
 async def craete_product(
     data: ProductCreate,
     service: ProductDep,
+    _ : SellerDep,
 ) -> Product:
     return await service.add(data)
 
 
 @router.patch("/products", response_model=ProductRead)
-async def patch_product(id: int,body: ProductUpdate,service: ProductDep,
+async def patch_product(id: int,body: ProductUpdate,service: ProductDep,_ : SellerDep,
 ) -> Product:
     product = await service.update(id, body.model_dump(exclude_unset=True))
     if product is None:
@@ -38,7 +39,7 @@ async def patch_product(id: int,body: ProductUpdate,service: ProductDep,
 
 @router.delete("/products/")
 async def delete_product(
-    id: int,
+    id: int,_ : SellerDep,
     service: ProductDep,) -> dict[str, str]:
     deleted = await service.delete(id)
     if not deleted:
