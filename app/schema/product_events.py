@@ -8,6 +8,7 @@ from app.database.models import ProductStatus
 class BaseProductEvent(BaseModel):
     location: int
     status: ProductStatus = ProductStatus.placed
+    description: str | None = None
 
 
 class ProductEventCreate(BaseProductEvent):

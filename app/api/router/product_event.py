@@ -36,5 +36,6 @@ async def create_product_event(
         product=product,
         location=data.location,
         status=data.status,
+        description=data.description,
     )
     return ProductEventRead.model_validate(event, from_attributes=True)

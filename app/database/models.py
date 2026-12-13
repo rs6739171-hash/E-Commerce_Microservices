@@ -64,6 +64,7 @@ class ProductEvent(SQLModel,table=True):
     default= lambda : datetime.now(timezone.utc))
     location : int # zipcode where event was recorded
     status :ProductStatus
+    description : str | None = Field(default=None)
     product_id: UUID = Field(foreign_key="products.id")
     product : Product = Relationship(back_populates="timeline",sa_relationship_kwargs={"lazy":"selectin"})
 

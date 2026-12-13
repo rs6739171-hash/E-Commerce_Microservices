@@ -8,31 +8,8 @@ from app.services.base import BaseService
 
 
 class ProductEventService(BaseService[ProductEvent]):
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession):
         super().__init__(ProductEvent, session)
-
-    async def add(
-        self,
-        product: Product,
-        location: int | None = None,
-        status: ProductStatus = ProductStatus.placed,
-    ) -> ProductEvent:
-        event_location = (
-            location
-            if location is not None
-            else (
-                product.seller.zip_code
-                if product.seller is not None and product.seller.zip_code is not None
-                else product.destination
-            )
-        )
-        new_event = ProductEvent(
-            id=uuid4(),
-            product_id=product.id,
-            location=event_location,
-            status=status,
-        )
-        return await self._add(new_event)
 
     async def get_timeline(self, product_id: UUID) -> Sequence[ProductEvent]:
         result = await self.session.execute(
@@ -42,6 +19,49 @@ class ProductEventService(BaseService[ProductEvent]):
         )
         return result.scalars().all()
 
-    async def get_latest_status(self, product_id: UUID) -> ProductStatus | None:
+    async def get_latest_event(self, product_id: UUID) -> ProductEvent | None:
         timeline = await self.get_timeline(product_id)
-        return timeline[-1].status if timeline else None
+        return timeline[-1] if timeline else None
+
+    async def get_latest_status(self, product: Product) -> ProductStatus | None:
+        if product is None:
+            return None
+        latest = await self.get_latest_event(product.id)
+        return latest.status if latest else None
+
+    def _generate_description(self, status: ProductStatus, location: int) -> str:
+        match status:
+            case ProductStatus.placed:
+                return "assigned delivery partner"
+            case ProductStatus.delivered:
+                return "successfully delivered"
+            case _:
+                return f"scanned at {location}"
+
+    async def add(
+        self,
+        product: Product,
+        location: int | None = None,
+        status: ProductStatus | None = None,
+        description: str | None = None,
+    ) -> ProductEvent:
+        latest_event = await self.get_latest_event(product.id)
+        if latest_event is not None:
+            if location is None:
+                location = latest_event.location
+            if status is None:
+                status = latest_event.status
+        resolved_location = location if location is not None else product.destination
+        resolved_status = status if status is not None else ProductStatus.placed
+        new_event = ProductEvent(
+            id=uuid4(),
+            product_id=product.id,
+            location=resolved_location,
+            status=resolved_status,
+            description=(
+                description
+                if description is not None
+                else self._generate_description(resolved_status, resolved_location)
+            ),
+        )
+        return await self._add(new_event)
