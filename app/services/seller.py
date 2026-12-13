@@ -2,6 +2,7 @@ from app.utils import generate_acess_token
 from app.config import securitySettings as st
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from uuid import UUID
 import jwt
 from fastapi import HTTPException, status
 from passlib.context import CryptContext
@@ -18,12 +19,12 @@ class SellerService:
     def __init__(self,session:AsyncSession):
         self.session = session
 
-    async def get(self, id: int) -> Seller | None:
+    async def get(self, id: UUID) -> Seller | None:
         return await self.session.get(Seller, id)
     async def add(self,credentials:SellerCreate)->Seller:
         seller = Seller(
             **credentials.model_dump(exclude={"password"}),
-            password= pwd_context.hash(credentials.password)
+            password_hash= pwd_context.hash(credentials.password)
         )
         self.session.add(seller)
         await self.session.commit()
@@ -35,7 +36,7 @@ class SellerService:
             select(Seller).where(col(Seller.email) == email)
         )
         seller = result.scalar()
-        if seller is None or not pwd_context.verify(password, seller.password):
+        if seller is None or not pwd_context.verify(password, seller.password_hash):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password",

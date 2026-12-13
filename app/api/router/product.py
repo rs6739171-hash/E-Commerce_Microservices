@@ -27,7 +27,7 @@ async def craete_product(
 
 
 @router.patch("/products", response_model=ProductRead)
-async def patch_product(id: int,body: ProductUpdate,service: ProductDep,_ : SellerDep,
+async def patch_product(id: UUID,body: ProductUpdate,service: ProductDep,_ : SellerDep,
 ) -> Product:
     product = await service.update(id, body.model_dump(exclude_unset=True))
     if product is None:
@@ -40,7 +40,7 @@ async def patch_product(id: int,body: ProductUpdate,service: ProductDep,_ : Sell
 
 @router.delete("/products/")
 async def delete_product(
-    id: int,_ : SellerDep,
+    id: UUID,_ : SellerDep,
     service: ProductDep,) -> dict[str, str]:
     deleted = await service.delete(id)
     if not deleted:
