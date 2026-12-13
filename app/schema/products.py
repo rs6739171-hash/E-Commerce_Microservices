@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 from enum import Enum
 import random
@@ -16,7 +17,9 @@ class BaseProduct(BaseModel):
     
 class ProductRead(BaseProduct):
    id:UUID
-   seller:Seller 
+   seller:Seller
+   status : ProductStatus
+   estimated_delivery : datetime
 
 
 class ProductCreate(BaseProduct):
@@ -30,3 +33,5 @@ class ProductUpdate(BaseModel):
     warehouse : int | None = Field(
         description="Warehouse code : 1-5",default=None)
     category : ProductCategory | None = Field(default=None, description="Product category")
+    status : ProductStatus | None = Field(default = None)
+    estimated_delivery : datetime | None = Field(default = None)

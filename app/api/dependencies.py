@@ -13,7 +13,7 @@ from fastapi import Depends, HTTPException, status
 from typing_extensions import Annotated
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 def get_product_service(session:SessionDep):
-    return ProductService(session)
+    return ProductService(session, DeliveryPartnerService(session))
 
 def get_seller_service(session:SessionDep):
     return SellerService(session)
