@@ -4,6 +4,7 @@ from typing import Any
 from app.core.security import oauth2_scheme, oauth2_scheme_partner
 from app.database.models import DeliveryPartner, Seller
 from app.services.delivery_partner import DeliveryPartnerService
+from app.services.product_event import ProductEventService
 from app.services.seller import SellerService
 from app.database.session import get_session
 from app.services.product import ProductService
@@ -13,7 +14,14 @@ from fastapi import Depends, HTTPException, status
 from typing_extensions import Annotated
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 def get_product_service(session:SessionDep):
-    return ProductService(session, DeliveryPartnerService(session))
+    return ProductService(
+        session,
+        DeliveryPartnerService(session),
+        ProductEventService(session),
+    )
+
+def get_product_event_service(session: SessionDep) -> ProductEventService:
+    return ProductEventService(session)
 
 def get_seller_service(session:SessionDep):
     return SellerService(session)
@@ -93,3 +101,5 @@ DeliveryPartnerDep = Annotated[DeliveryPartner, Depends(get_current_partner)]
 DeliveryPartnerServiceDep = Annotated[
     DeliveryPartnerService, Depends(get_delivery_partner_service)
 ]
+
+ProductEventDep = Annotated[ProductEventService, Depends(get_product_event_service)]

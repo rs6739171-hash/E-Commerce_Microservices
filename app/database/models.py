@@ -37,7 +37,6 @@ class Product(SQLModel,table=True):
     name:str = Field(max_length=100)
     price:float = Field(gt=0)
     stock:int = Field(ge=0)
-    status : ProductStatus
     destination : int
     estimated_delivery : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),
     default_factory= lambda : datetime.now(timezone.utc) + timedelta(days=3))
@@ -49,6 +48,25 @@ class Product(SQLModel,table=True):
     sa_relationship_kwargs={"lazy":"selectin"})
     delivery_partner: "DeliveryPartner" = Relationship(back_populates="product",
     sa_relationship_kwargs={"lazy":"selectin"})
+    timeline: List["ProductEvent"] = Relationship(back_populates="product",
+    sa_relationship_kwargs={"lazy":"selectin"})
+
+    @property
+    def status(self) -> ProductStatus:
+        return self.timeline[-1].status if self.timeline else ProductStatus.placed
+
+class ProductEvent(SQLModel,table=True):
+    __tablename__ = "product_event"
+    id:UUID = Field(sa_column=Column(
+        postgresql.UUID,primary_key=True,default=uuid4
+    ))
+    created_at : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),
+    default= lambda : datetime.now(timezone.utc))
+    location : int # zipcode where event was recorded
+    status :ProductStatus
+    product_id: UUID = Field(foreign_key="products.id")
+    product : Product = Relationship(back_populates="timeline",sa_relationship_kwargs={"lazy":"selectin"})
+
 
 class User(SQLModel):
     name:str
@@ -60,6 +78,8 @@ class Seller(User,table=True):
     id:UUID = Field(sa_column=Column(
         postgresql.UUID,primary_key=True,default=uuid4
     ))
+    address : str | None = Field(default=None)
+    zip_code : int | None = Field(default=None)
     created_at : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),
     default= lambda : datetime.now(timezone.utc))
     
