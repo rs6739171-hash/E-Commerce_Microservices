@@ -1,7 +1,12 @@
-from fastapi.security import OAuth2PasswordRequestForm
+from app.utils import decode_access_token
+from fastapi import status
+from app.core.security import oauth2_scheme
+from typing_extensions import Annotated
+from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 from app.api.dependencies import SellerDep
 from app.schema.seller import SellerCreate, SellerRead
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+
 router = APIRouter(prefix="/seller",tags=["Seller"])
 
 @router.post("/signup")
@@ -13,5 +18,16 @@ async def login(service:SellerDep,request_form:OAuth2PasswordRequestForm=Depends
     token = await service.login(request_form.username,request_form.password)
     return {
         "access_token":token,
-        "type":"jwt"
+        "type":"jwt"}
+
+@router.get("/dashboard")
+async def get_dashbaord(token:Annotated[str,Depends(oauth2_scheme)]):
+    data =  decode_access_token(token)
+    if data is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail = "invalid access token"
+        )
+    return {
+        "details":"Seccessfully Loggin In"
     }

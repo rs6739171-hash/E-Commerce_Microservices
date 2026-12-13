@@ -1,6 +1,7 @@
+from app.utils import generate_acess_token
 from app.config import securitySettings as st
 from datetime import datetime, timedelta, timezone
-import secrets
+from typing import Any
 import jwt
 from fastapi import HTTPException, status
 from passlib.context import CryptContext
@@ -36,16 +37,12 @@ class SellerService:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password",
             )
-        token = jwt.encode(
-            payload={
+        token = generate_acess_token(
+            {
                 "user":{
                     "name":seller.name,
                     "email":seller.email
-                },
-                "exp":datetime.now(timezone.utc)+timedelta(days=1)
-            },
-            algorithm=st.JWT_ALGORITHM,
-            key=st.JWT_SECRET
+                }
+            }
         )
         return token
-        
