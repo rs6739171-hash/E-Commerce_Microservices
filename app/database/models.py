@@ -1,9 +1,13 @@
 from pydantic import EmailStr
-from markdown_it.rules_block import table
-from app.schema.products import ProductStatus
 from datetime import datetime, timezone
 from enum import Enum
 from sqlmodel import SQLModel, Field
+
+class ProductStatus(str, Enum):
+    active = "active"
+    low_stock = "low_stock"
+    out_of_stock = "out_of_stock"
+    
 class ProductCategory(str, Enum):
     ELECTRONICS = "electronics"
     CLOTHING = "clothing"

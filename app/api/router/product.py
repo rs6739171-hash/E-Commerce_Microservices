@@ -1,16 +1,15 @@
+from app.api.dependencies import ProductDep
 from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.database.models import Product
-from app.database.session import ServiceDep
 from app.schema.products import ProductCreate, ProductRead, ProductUpdate
-from app.services.product import ProductService
 
 router = APIRouter(tags=["Products"])
 
 
 @router.get("/products", response_model=ProductRead)
-async def get_products(id: int, service: ServiceDep) -> Product:
+async def get_products(id: int, service: ProductDep) -> Product:
     product = await service.get(id)
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -20,13 +19,13 @@ async def get_products(id: int, service: ServiceDep) -> Product:
 @router.post("/products", response_model=ProductRead)
 async def craete_product(
     data: ProductCreate,
-    service: ServiceDep,
+    service: ProductDep,
 ) -> Product:
     return await service.add(data)
 
 
 @router.patch("/products", response_model=ProductRead)
-async def patch_product(id: int,body: ProductUpdate,service: ServiceDep,
+async def patch_product(id: int,body: ProductUpdate,service: ProductDep,
 ) -> Product:
     product = await service.update(id, body.model_dump(exclude_unset=True))
     if product is None:
@@ -40,7 +39,7 @@ async def patch_product(id: int,body: ProductUpdate,service: ServiceDep,
 @router.delete("/products/")
 async def delete_product(
     id: int,
-    service: ServiceDep,) -> dict[str, str]:
+    service: ProductDep,) -> dict[str, str]:
     deleted = await service.delete(id)
     if not deleted:
         raise HTTPException(
