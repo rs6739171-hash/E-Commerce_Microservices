@@ -1,3 +1,4 @@
+from uuid import UUID
 from app.api.dependencies import ProductDep,SellerDep
 from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -8,8 +9,8 @@ from app.schema.products import ProductCreate, ProductRead, ProductUpdate
 router = APIRouter(tags=["Products"])
 
 
-@router.get("/products", response_model=ProductRead)
-async def get_products(id: int, service: ProductDep) -> Product:
+@router.get("/{id}", response_model=ProductRead)
+async def get_products(id: UUID, service: ProductDep) -> Product:
     product = await service.get(id)
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -20,9 +21,9 @@ async def get_products(id: int, service: ProductDep) -> Product:
 async def craete_product(
     data: ProductCreate,
     service: ProductDep,
-    _ : SellerDep,
+    seller: SellerDep,
 ) -> Product:
-    return await service.add(data)
+    return await service.add(data,seller)
 
 
 @router.patch("/products", response_model=ProductRead)

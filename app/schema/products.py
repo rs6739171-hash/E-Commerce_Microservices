@@ -1,7 +1,8 @@
+from uuid import UUID
 from enum import Enum
 import random
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
-from app.database.models import ProductCategory, ProductStatus
+from app.database.models import ProductCategory, ProductStatus, Seller
 
 def randowm_warehouse()->int:
     return random.randint(1,5)
@@ -14,7 +15,8 @@ class BaseProduct(BaseModel):
     category : ProductCategory = Field(description="Product category")
     
 class ProductRead(BaseProduct):
-    id: int
+   id:UUID
+   seller:Seller 
 
 
 class ProductCreate(BaseProduct):

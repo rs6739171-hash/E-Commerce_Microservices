@@ -1,10 +1,12 @@
+from app.database.redis import add_jti_to_blacklist
+from redis.exceptions import RedisError
 from app.database.models import Seller
 from app.utils import decode_access_token
 from fastapi import status
 from app.core.security import oauth2_scheme
 from typing_extensions import Annotated
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
-from app.api.dependencies import SellerServiceDep
+from app.api.dependencies import SellerServiceDep, get_access_token
 from app.schema.seller import SellerCreate, SellerRead
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -30,5 +32,12 @@ async def get_dashbaord(token:Annotated[str,Depends(oauth2_scheme)],session:Sell
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail = "invalid access token"
         )
-    seller = await session.get(Seller,data["user"]["id"])
+    seller = await session.get(data["user"]["id"])
     return seller
+
+@router.get("/logout")
+async def logout_seller(token_data : Annotated[dict,Depends(get_access_token)]):
+
+    jti = token_data["jti"]
+    await add_jti_to_blacklist(jti)
+    return {"detail": "Successfully logged out"}

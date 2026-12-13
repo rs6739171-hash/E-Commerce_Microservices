@@ -1,5 +1,5 @@
 from app.schema.products import ProductCreate
-from app.database.models import Product
+from app.database.models import Product, Seller
 from sqlalchemy.ext.asyncio import AsyncSession
 class ProductService:
     def __init__(self,session:AsyncSession):
@@ -7,8 +7,8 @@ class ProductService:
     
     async def get(self,id:int)->Product | None:
         return await self.session.get(Product,id)
-    async def add(self,product_create:ProductCreate)->Product:
-        new_product = Product(**product_create.model_dump())
+    async def add(self,product_create:ProductCreate,seller:Seller)->Product:
+        new_product = Product(**product_create.model_dump(),seller_id=seller.id)
         self.session.add(new_product)
         await self.session.commit()
         await self.session.refresh(new_product)

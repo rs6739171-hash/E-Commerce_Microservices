@@ -1,3 +1,5 @@
+from uuid import UUID
+from app.database.redis import is_jti_blacklisted
 from typing import Any
 from app.core.security import oauth2_scheme
 from app.database.models import Seller
@@ -15,9 +17,9 @@ def get_product_service(session:SessionDep):
 def get_seller_service(session:SessionDep):
     return SellerService(session)
 
-def get_access_token(token: Annotated[str, Depends(oauth2_scheme)]) -> dict[str, Any]:
+async def get_access_token(token: Annotated[str, Depends(oauth2_scheme)]) -> dict[str, Any]:
     data = decode_access_token(token)
-    if data is None:
+    if data is None or await is_jti_blacklisted(data["jti"]):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid access token",
@@ -34,7 +36,7 @@ async def get_current_seller(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token payload",
         )
-    seller = await session.get(Seller, user["id"])
+    seller = await session.get(Seller,UUID (user["id"]))
     if seller is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

@@ -1,7 +1,11 @@
+from sqlalchemy.dialects import postgresql
+from sqlalchemy import Column
+from typing import List
 from pydantic import EmailStr
 from datetime import datetime, timezone
 from enum import Enum
-from sqlmodel import SQLModel, Field
+from sqlmodel import SQLModel, Field, Relationship
+from uuid import UUID,uuid4
 
 class ProductStatus(str, Enum):
     active = "active"
@@ -26,15 +30,22 @@ class ProductCategory(str, Enum):
 
 class Product(SQLModel,table=True):
     __tablename__ = "products"
-    id:int = Field(default=None,primary_key=True)
+    id:UUID = Field(sa_column=Column(
+        postgresql.UUID,primary_key=True,default=uuid4
+    ))
     name:str = Field(max_length=100)
     price:float = Field(gt=0)
     stock:int = Field(ge=0)
     status : ProductStatus = Field(default=ProductStatus.active)
     created_at : datetime = Field(default_factory=lambda:datetime.now(timezone.utc))
+    seller_id:UUID = Field(foreign_key="seller.id")
+    seller: "Seller" = Relationship(back_populates="product",sa_relationship_kwargs={"lazy":"selectin"})
 
 class Seller(SQLModel,table=True):
-    id: int = Field(default=None,primary_key=True)
+    id:UUID = Field(sa_column=Column(
+        postgresql.UUID,primary_key=True,default=uuid4
+    ))
     name:str
     email:EmailStr
     password:str
+    product: List[Product] = Relationship(back_populates="seller",sa_relationship_kwargs={"lazy":"selectin"})

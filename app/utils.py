@@ -1,3 +1,5 @@
+from uuid import uuid4
+import uuid
 from app.config import securitySettings as st
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -15,6 +17,7 @@ def generate_acess_token(data:dict,expiry:timedelta=timedelta(days=1)):
     return jwt.encode(
             payload={
                 **data,
+                "jti":str(uuid4()),
                 "exp":datetime.now(timezone.utc)+expiry
             },
             algorithm=st.JWT_ALGORITHM,
@@ -27,5 +30,11 @@ def decode_access_token(token:str)->dict | None:
                 key=st.JWT_SECRET,
                 algorithms=[st.JWT_ALGORITHM],
             )
+
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code = 401,
+            detail= "Expired Token"
+        )
     except jwt.PyJWTError:
         return None
