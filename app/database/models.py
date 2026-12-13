@@ -37,7 +37,7 @@ class Product(SQLModel,table=True):
     price:float = Field(gt=0)
     stock:int = Field(ge=0)
     status : ProductStatus = Field(default=ProductStatus.active)
-    created_at : datetime = Field(sa_column=postgresql.TIMESTAMP(timezone=True),default=datetime.now)
+    created_at : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),default_factory=datetime.now)
     seller_id:UUID = Field(foreign_key="seller.id")
     delivery_partner_id:UUID = Field(foreign_key="delivery_partner.id")
     seller: "Seller" = Relationship(back_populates="product",sa_relationship_kwargs={"lazy":"selectin"})
@@ -53,7 +53,7 @@ class Seller(User,table=True):
     id:UUID = Field(sa_column=Column(
         postgresql.UUID,primary_key=True,default=uuid4
     ))
-    created_at : datetime = Field(sa_column=postgresql.TIMESTAMP(timezone=True),default=datetime.now)
+    created_at : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),default_factory=datetime.now)
     
     address : str
     product: List[Product] = Relationship(back_populates="seller",sa_relationship_kwargs={"lazy":"selectin"})
@@ -63,7 +63,7 @@ class DeliveryPartner(User,table=True):
     id:UUID = Field(sa_column=Column(
         postgresql.UUID,primary_key=True,default=uuid4
     ))
-    created_at : datetime = Field(sa_column=postgresql.TIMESTAMP(timezone=True),default=datetime.now)
+    created_at : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),default_factory=datetime.now)
     serviceable_zipcode : List[int] = Field(sa_column=Column(ARRAY(INTEGER)))
     max_handling_capacity: int
     product: List[Product] = Relationship(back_populates="delivery_partner",sa_relationship_kwargs={"lazy":"selectin"})
