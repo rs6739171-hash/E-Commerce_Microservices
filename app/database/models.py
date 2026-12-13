@@ -1,5 +1,5 @@
 from sqlalchemy.dialects import postgresql
-from sqlalchemy import Column
+from sqlalchemy import Column, ARRAY, INTEGER
 from typing import List
 from pydantic import EmailStr
 from datetime import datetime, timezone
@@ -37,16 +37,33 @@ class Product(SQLModel,table=True):
     price:float = Field(gt=0)
     stock:int = Field(ge=0)
     status : ProductStatus = Field(default=ProductStatus.active)
-    created_at : datetime = Field(default_factory=lambda:datetime.now(timezone.utc))
+    created_at : datetime = Field(sa_column=postgresql.TIMESTAMP(timezone=True),default=datetime.now)
     seller_id:UUID = Field(foreign_key="seller.id")
+    delivery_partner_id:UUID = Field(foreign_key="delivery_partner.id")
     seller: "Seller" = Relationship(back_populates="product",sa_relationship_kwargs={"lazy":"selectin"})
+    delivery_partner: "DeliveryPartner" = Relationship(back_populates="product",sa_relationship_kwargs={"lazy":"selectin"})
 
-class Seller(SQLModel,table=True):
+class User(SQLModel):
+    name:str
+    email:EmailStr
+    password_hash:str = Field(exclude=True)
+
+class Seller(User,table=True):
+    __tablename__ = "seller"
     id:UUID = Field(sa_column=Column(
         postgresql.UUID,primary_key=True,default=uuid4
     ))
-    name:str
-    email:EmailStr
-    password_hash:str
+    created_at : datetime = Field(sa_column=postgresql.TIMESTAMP(timezone=True),default=datetime.now)
+    
     address : str
     product: List[Product] = Relationship(back_populates="seller",sa_relationship_kwargs={"lazy":"selectin"})
+
+class DeliveryPartner(User,table=True):
+    __tablename__= "delivery_partner"
+    id:UUID = Field(sa_column=Column(
+        postgresql.UUID,primary_key=True,default=uuid4
+    ))
+    created_at : datetime = Field(sa_column=postgresql.TIMESTAMP(timezone=True),default=datetime.now)
+    serviceable_zipcode : List[int] = Field(sa_column=Column(ARRAY(INTEGER)))
+    max_handling_capacity: int
+    product: List[Product] = Relationship(back_populates="delivery_partner",sa_relationship_kwargs={"lazy":"selectin"})
