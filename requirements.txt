@@ -1,0 +1,23 @@
+# Core E-Commerce Microservices Dependencies
+alembic>=1.20.1
+asyncpg>=0.32.0
+bcrypt==4.0.1
+fastapi[standard]>=0.168.0
+greenlet>=3.5.6
+passlib[bcrypt]>=1.9.6
+pyjwt>=2.15.1
+redis>=8.2.0
+sqlalchemy[asyncio]>=2.1.10
+sqlmodel>=0.0.50
+
+# AI Customer Support Assistant Dependencies
+langgraph
+langchain-core
+langchain-google-genai
+langgraph-checkpoint-postgres>=2,<4
+psycopg[binary,pool]>=3.2,<4
+pinecone
+nemoguardrails>=0.12,<1
+langsmith
+jinja2
+httpx>=0.27,<1
