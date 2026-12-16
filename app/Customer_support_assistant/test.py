@@ -4,8 +4,8 @@ from pathlib import Path
 
 import certifi
 
-# Ensure project root is on sys.path when running `python Customer_support_assistant/test.py`
-ROOT_DIR = Path(__file__).resolve().parent.parent
+# Ensure project root is on sys.path when running `python app/Customer_support_assistant/test.py`
+ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
@@ -14,7 +14,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmb
 from langsmith import Client as LangSmithClient
 from pinecone import Pinecone
 
-from Customer_support_assistant.main.config import settings
+from app.Customer_support_assistant.main.config import settings
 
 
 def test_gemini() -> None:
