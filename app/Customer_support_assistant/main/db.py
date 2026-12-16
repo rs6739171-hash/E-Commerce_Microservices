@@ -1,27 +1,23 @@
 """PostgreSQL is the transactional source of truth; seed data is idempotent."""
 import json, uuid
 from pathlib import Path
+from typing import Any, cast
 import psycopg
 from psycopg.rows import dict_row
-from app.config import settings
+from app.Customer_support_assistant.main.config import settings
 
 
 DATA=Path(__file__).resolve().parents[1]/'data'
 
 
 def connect():
-    if not settings.database_url: raise RuntimeError('DATABASE_URL is required')
-    return psycopg.connect(settings.database_url,row_factory=dict_row)
+    if not settings.DATABASE_URL: raise RuntimeError('DATABASE_URL is required')
+    return psycopg.connect(settings.DATABASE_URL, row_factory=cast(Any, dict_row))
 
 
 def init():
+    """Seed idempotent assistant data (tables are managed by Alembic)."""
     with connect() as c:
-        c.execute('CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,customer TEXT,status TEXT,amount NUMERIC(12,2),delivered BOOLEAN DEFAULT FALSE,refunded BOOLEAN DEFAULT FALSE)')
-        c.execute('CREATE TABLE IF NOT EXISTS events(id UUID PRIMARY KEY,thread_id TEXT,kind TEXT,detail JSONB,created_at TIMESTAMPTZ DEFAULT now())')
-        c.execute('CREATE TABLE IF NOT EXISTS messages(id UUID PRIMARY KEY,thread_id TEXT,role TEXT,content TEXT,created_at TIMESTAMPTZ DEFAULT now())')
-        c.execute('CREATE TABLE IF NOT EXISTS refund_requests(id UUID PRIMARY KEY,thread_id TEXT NOT NULL,order_id TEXT NOT NULL,decision TEXT NOT NULL,amount NUMERIC(12,2) NOT NULL,created_at TIMESTAMPTZ DEFAULT now(),decided_at TIMESTAMPTZ)')
-        c.execute('CREATE TABLE IF NOT EXISTS memory_facts(thread_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, updated_at TIMESTAMPTZ DEFAULT now(), PRIMARY KEY(thread_id,key))')
-        c.execute('CREATE TABLE IF NOT EXISTS knowledge_documents(id TEXT PRIMARY KEY,title TEXT,body TEXT,created_at TIMESTAMPTZ DEFAULT now())')
         for o in json.loads((DATA/'orders.json').read_text()):
             c.execute('INSERT INTO orders(id,customer,status,amount,delivered,refunded) VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING',(o['id'],o['customer'],o['status'],o['amount'],o['delivered'],o['refunded']))
         for d in json.loads((DATA/'policies.json').read_text()):

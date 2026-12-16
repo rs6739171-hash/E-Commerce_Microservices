@@ -1,6 +1,7 @@
+from decimal import Decimal
 from sqlalchemy.dialects import postgresql
-from sqlalchemy import Column, ARRAY, INTEGER
-from typing import List
+from sqlalchemy import Column, ARRAY, INTEGER, Numeric
+from typing import Any, List
 from pydantic import EmailStr
 from datetime import datetime, timezone, timedelta
 from enum import Enum
@@ -109,4 +110,87 @@ class DeliveryPartner(User,table=True):
     @property
     def current_handling_capacity(self) -> int:
         return self.max_handling_capacity-len(self.active_products)
-    
+
+
+# --- AI Customer Support Assistant Models ---
+
+
+class Order(SQLModel, table=True):
+    __tablename__ = "orders"
+    id: str = Field(primary_key=True)
+    customer: str | None = Field(default=None)
+    status: str | None = Field(default=None)
+    amount: Decimal | None = Field(default=None, sa_type=Numeric(12, 2))
+    delivered: bool = Field(default=False)
+    refunded: bool = Field(default=False)
+    refund_requests: List["RefundRequest"] = Relationship(
+        back_populates="order",
+        sa_relationship_kwargs={"lazy": "selectin"},
+    )
+
+
+class RefundRequest(SQLModel, table=True):
+    __tablename__ = "refund_requests"
+    id: UUID = Field(sa_column=Column(postgresql.UUID, primary_key=True, default=uuid4))
+    thread_id: str
+    order_id: str = Field(foreign_key="orders.id")
+    decision: str = Field(default="pending")
+    amount: Decimal = Field(sa_type=Numeric(12, 2))
+    created_at: datetime = Field(
+        sa_type=postgresql.TIMESTAMP(timezone=True),
+        default_factory=lambda: datetime.now(timezone.utc),
+    )
+    decided_at: datetime | None = Field(
+        default=None,
+        sa_type=postgresql.TIMESTAMP(timezone=True),
+    )
+    order: Order = Relationship(
+        back_populates="refund_requests",
+        sa_relationship_kwargs={"lazy": "selectin"},
+    )
+
+
+class SupportEvent(SQLModel, table=True):
+    __tablename__ = "events"
+    id: UUID = Field(sa_column=Column(postgresql.UUID, primary_key=True, default=uuid4))
+    thread_id: str | None = Field(default=None)
+    kind: str | None = Field(default=None)
+    detail: dict[str, Any] | None = Field(default=None, sa_type=postgresql.JSONB)
+    created_at: datetime = Field(
+        sa_type=postgresql.TIMESTAMP(timezone=True),
+        default_factory=lambda: datetime.now(timezone.utc),
+    )
+
+
+class SupportMessage(SQLModel, table=True):
+    __tablename__ = "messages"
+    id: UUID = Field(sa_column=Column(postgresql.UUID, primary_key=True, default=uuid4))
+    thread_id: str | None = Field(default=None)
+    role: str | None = Field(default=None)
+    content: str | None = Field(default=None)
+    created_at: datetime = Field(
+        sa_type=postgresql.TIMESTAMP(timezone=True),
+        default_factory=lambda: datetime.now(timezone.utc),
+    )
+
+
+class MemoryFact(SQLModel, table=True):
+    __tablename__ = "memory_facts"
+    thread_id: str = Field(primary_key=True)
+    key: str = Field(primary_key=True)
+    value: str
+    updated_at: datetime = Field(
+        sa_type=postgresql.TIMESTAMP(timezone=True),
+        default_factory=lambda: datetime.now(timezone.utc),
+    )
+
+
+class KnowledgeDocument(SQLModel, table=True):
+    __tablename__ = "knowledge_documents"
+    id: str = Field(primary_key=True)
+    title: str | None = Field(default=None)
+    body: str | None = Field(default=None)
+    created_at: datetime = Field(
+        sa_type=postgresql.TIMESTAMP(timezone=True),
+        default_factory=lambda: datetime.now(timezone.utc),
+    )
