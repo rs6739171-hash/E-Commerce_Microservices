@@ -39,6 +39,8 @@ class Settings(BaseSettings):
 
     # Gemini
     GEMINI_API_KEY: str
+    MODEL_NAME: str = "gemini-3.5-flash-lite"
+    EMBEDDING_MODEL: str = "models/gemini-embedding-2"
 
     # LangSmith
     LANGSMITH_TRACING: bool = False
