@@ -1,8 +1,6 @@
-from typing import Sequence
-from uuid import UUID, uuid4
+from uuid import uuid4
 from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import col, select
 
 from app.database.models import Product, ProductEvent, ProductStatus
 from app.services.base import BaseService
@@ -10,11 +8,7 @@ from app.services.notification import NotificationService
 
 
 class ProductEventService(BaseService[ProductEvent]):
-    def __init__(
-        self,
-        session: AsyncSession,
-        tasks: BackgroundTasks | None = None,
-    ) -> None:
+    def __init__(self, session: AsyncSession, tasks: BackgroundTasks | None = None, ) -> None:
         super().__init__(ProductEvent, session)
         self.notification_service = NotificationService(tasks=tasks)
 
@@ -54,6 +48,7 @@ class ProductEventService(BaseService[ProductEvent]):
             description=resolved_description,
         )
         saved_event = await self._add(new_event)
+        await self.session.refresh(product)
         await self.notification_service.send_product_event_email(
             product=product,
             status=resolved_status,

@@ -106,7 +106,7 @@ class DeliveryPartner(User,table=True):
     @property
     def active_products(self):
         return [
-        product for product in self.products
+        product for product in self.product
         if product.status not in [ProductStatus.delivered, ProductStatus.returned]]
     
     @property

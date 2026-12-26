@@ -1,5 +1,6 @@
 from uuid import uuid4
 import uuid
+from pathlib import Path
 from app.config import securitySettings as st
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -12,6 +13,11 @@ from sqlmodel import col, select
 from app.database.models import Seller
 from app.schema.seller import SellerCreate
 import jwt
+
+#define path variaables 
+APP_DIR = Path(__file__).resolve()
+TEMPLATES = APP_DIR/"templates"
+
 
 def generate_acess_token(data:dict,expiry:timedelta=timedelta(days=1)):
     return jwt.encode(
