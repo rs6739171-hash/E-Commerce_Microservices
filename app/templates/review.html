@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leave a Review - {{ app_name }}</title>
+</head>
+<body style="margin:0;padding:32px;background:#f4f6f8;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+  <div style="max-width:460px;margin:40px auto;background:#ffffff;padding:28px 32px;border-radius:10px;border:1px solid #e5e7eb;">
+    <h2 style="margin:0 0 8px;font-size:20px;">Rate Your Order</h2>
+    <p style="margin:0 0 20px;font-size:14px;color:#6b7280;">Share your experience with {{ app_name }}.</p>
+    <form method="post" action="{{ action_url }}">
+      <label for="rating" style="display:block;font-size:14px;font-weight:bold;margin-bottom:6px;">Rating (1 to 5)</label>
+      <select
+        id="rating"
+        name="rating"
+        required
+        style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;margin-bottom:16px;"
+      >
+        <option value="5">5 - Excellent</option>
+        <option value="4">4 - Good</option>
+        <option value="3">3 - Average</option>
+        <option value="2">2 - Poor</option>
+        <option value="1">1 - Very Bad</option>
+      </select>
+
+      <label for="comments" style="display:block;font-size:14px;font-weight:bold;margin-bottom:6px;">Comments (optional)</label>
+      <textarea
+        id="comments"
+        name="comments"
+        rows="4"
+        placeholder="Tell us about the product and delivery..."
+        style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;margin-bottom:16px;resize:vertical;"
+      ></textarea>
+
+      <button
+        type="submit"
+        style="width:100%;background:#16a34a;color:#ffffff;border:none;padding:11px 16px;border-radius:6px;font-size:15px;font-weight:bold;cursor:pointer;"
+      >
+        Submit Review
+      </button>
+    </form>
+  </div>
+</body>
+</html>

@@ -54,6 +54,9 @@ class Product(SQLModel,table=True):
     sa_relationship_kwargs={"lazy":"selectin"})
     timeline: List["ProductEvent"] = Relationship(back_populates="product",
     sa_relationship_kwargs={"lazy":"selectin","cascade":"all, delete-orphan"})
+    reviews : List["Review"] = Relationship(back_populates="product",
+    sa_relationship_kwargs={"lazy":"selectin"})
+    
 
     @property
     def status(self) -> ProductStatus|None:
@@ -71,6 +74,20 @@ class ProductEvent(SQLModel,table=True):
     description : str | None = Field(default=None)
     product_id: UUID = Field(foreign_key="products.id")
     product : Product = Relationship(back_populates="timeline",sa_relationship_kwargs={"lazy":"selectin"})
+
+
+class Review(SQLModel,table=True):
+    __tablename__ = "review"
+    id:UUID = Field(sa_column=Column(
+        postgresql.UUID,primary_key=True,default=uuid4
+    ))
+    created_at : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),
+    default_factory=lambda: datetime.now(timezone.utc))
+    comments : str  | None = Field(default = None)
+    rating : int = Field(ge=1,le=5)
+    product_id : UUID = Field(foreign_key="products.id")
+    product : Product = Relationship(
+    back_populates="reviews",sa_relationship_kwargs={"lazy":"selectin"})
 
 
 class User(SQLModel):

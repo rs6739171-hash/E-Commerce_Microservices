@@ -8,6 +8,7 @@ from app.services.product_event import ProductEventService
 from app.services.seller import SellerService
 from app.database.session import get_session
 from app.services.product import ProductService
+from app.services.review import ReviewService
 from app.utils import decode_access_token
 from sqlalchemy.ext.asyncio import create_async_engine,AsyncSession,async_sessionmaker
 from fastapi import BackgroundTasks, Depends, HTTPException, status
@@ -32,6 +33,9 @@ def get_delivery_partner_service(
     session: SessionDep, tasks: BackgroundTasks
 ) -> DeliveryPartnerService:
     return DeliveryPartnerService(session, tasks=tasks)
+
+def get_review_service(session: SessionDep) -> ReviewService:
+    return ReviewService(session)
 
 async def get_access_token(token: Annotated[str, Depends(oauth2_scheme)]) -> dict[str, Any]:
     data = decode_access_token(token)
@@ -107,3 +111,5 @@ DeliveryPartnerServiceDep = Annotated[
 ]
 
 ProductEventDep = Annotated[ProductEventService, Depends(get_product_event_service)]
+
+ReviewServiceDep = Annotated[ReviewService, Depends(get_review_service)]

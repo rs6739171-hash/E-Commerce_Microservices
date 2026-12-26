@@ -4,8 +4,9 @@ from fastapi import BackgroundTasks
 from fastapi_mail import ConnectionConfig, FastMail, MessageSchema, MessageType
 from pydantic import EmailStr, SecretStr
 
-from app.config import notification_settings
+from app.config import _app_settings, notification_settings
 from app.database.models import Product, ProductStatus
+from app.utils import generate_url_safe_token
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
 
@@ -67,7 +68,7 @@ class NotificationService:
         description: str,
     ) -> None:
         subject = f"Order Update ({product.name}): {status.value.replace('_', ' ').title()}"
-        context = {
+        context: dict[str, Any] = {
             "product_name": product.name,
             "product_id": str(product.id),
             "seller_name": product.seller.name if product.seller else "Seller",
@@ -87,6 +88,13 @@ class NotificationService:
             "description": description,
             "status": status.value,
         }
+        if status == ProductStatus.delivered:
+            review_token = generate_url_safe_token(
+                {"id": str(product.id)}, salt="product-review"
+            )
+            context["review_url"] = (
+                f"http://{_app_settings.APP_DOMAIN}/review?token={review_token}"
+            )
         await self.send_email_with_template(
             recipients=[product.client_contact_email],
             subject=subject,

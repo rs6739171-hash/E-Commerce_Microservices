@@ -28,6 +28,13 @@
                 <tr><td style="color:#6b7280;">Delivered At</td><td>Zipcode {{ location }}</td></tr>
                 <tr><td style="color:#6b7280;">Details</td><td>{{ description }}</td></tr>
               </table>
+              {% if review_url %}
+              <p style="margin:24px 0 0;text-align:center;">
+                <a href="{{ review_url }}" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-weight:bold;font-size:15px;">
+                  Leave a Review
+                </a>
+              </p>
+              {% endif %}
             </td>
           </tr>
           <tr>

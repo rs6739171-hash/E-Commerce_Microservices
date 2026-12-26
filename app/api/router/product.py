@@ -1,12 +1,14 @@
 from pathlib import Path
 from uuid import UUID
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
+from app.config import _app_settings
 from app.api.dependencies import (
     DeliveryPartnerDep,
     ProductDep,
+    ReviewServiceDep,
     SellerDep,
 )
 from app.database.models import Product
@@ -55,6 +57,50 @@ async def get_tracking(request: Request,id: UUID,service: ProductDep,) -> HTMLRe
         name="track.html",
         context=context,
     )
+
+
+@router.get("/review", response_class=HTMLResponse)
+async def get_review_form(request: Request, token: str) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request=request,
+        name="review.html",
+        context={
+            "app_name": _app_settings.APP_NAME,
+            "action_url": f"/review?token={token}",
+        },
+    )
+
+
+@router.post("/review", response_class=HTMLResponse)
+async def submit_review(
+    request: Request,
+    token: str,
+    service: ReviewServiceDep,
+    rating: int = Form(..., ge=1, le=5),
+    comments: str | None = Form(default=None),
+) -> HTMLResponse:
+    try:
+        review = await service.submit_review(token, rating, comments)
+        return templates.TemplateResponse(
+            request=request,
+            name="review_result.html",
+            context={
+                "success": True,
+                "rating": review.rating,
+                "app_name": _app_settings.APP_NAME,
+            },
+        )
+    except HTTPException as exc:
+        return templates.TemplateResponse(
+            request=request,
+            name="review_result.html",
+            context={
+                "success": False,
+                "error": exc.detail,
+                "app_name": _app_settings.APP_NAME,
+            },
+            status_code=exc.status_code,
+        )
 
 
 @router.get("/{id}", response_model=ProductRead)
