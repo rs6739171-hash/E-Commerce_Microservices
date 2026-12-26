@@ -1,3 +1,4 @@
+from app.schema.seller import SellerRead
 from datetime import datetime
 from uuid import UUID
 from enum import Enum
@@ -19,7 +20,7 @@ class BaseProduct(BaseModel):
     
 class ProductRead(BaseProduct):
    id:UUID
-   seller:Seller
+   seller:SellerRead
    status : ProductStatus
    estimated_delivery : datetime
    timeline: list[ProductEventRead] = []
@@ -29,12 +30,7 @@ class ProductCreate(BaseProduct):
     pass
 
 class ProductUpdate(BaseModel):
-    name : str | None = Field(description="Product Title",default=None,
-    min_length=3,max_length=100)
-    price : float | None = Field(description="Price in USD", gt=0,le=1000,default=None)
-    stock : int | None= Field(description="Units available in Warehouse",gt=0,default=None)
-    warehouse : int | None = Field(
-        description="Warehouse code : 1-5",default=None)
-    category : ProductCategory | None = Field(default=None, description="Product category")
-    status : ProductStatus | None = Field(default = None)
-    estimated_delivery : datetime | None = Field(default = None)
+    status: ProductStatus | None = Field(default=None)
+    location: int | None = Field(default=None)
+    description: str | None = Field(default=None)
+    estimated_delivery: datetime | None = Field(default=None)

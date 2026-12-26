@@ -1,9 +1,13 @@
 from uuid import UUID
-from app.api.dependencies import ProductDep,SellerDep
-from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, status
+from app.api.dependencies import (
+    DeliveryPartnerDep,
+    ProductDep,
+    SellerDep,
+)
+from fastapi import APIRouter, HTTPException, status
 
 from app.database.models import Product
+from app.schema.product_events import ProductEventRead
 from app.schema.products import ProductCreate, ProductRead, ProductUpdate
 
 router = APIRouter(tags=["Products"])
@@ -27,15 +31,37 @@ async def craete_product(
 
 
 @router.patch("/products", response_model=ProductRead)
-async def patch_product(id: UUID,body: ProductUpdate,service: ProductDep,_ : SellerDep,
+async def patch_product(
+    id: UUID,
+    body: ProductUpdate,
+    service: ProductDep,
+    partner: DeliveryPartnerDep,
 ) -> Product:
-    product = await service.update(id, body.model_dump(exclude_unset=True))
+    product = await service.update(id, body, partner)
     if product is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Product with given ID not found",
         )
     return product
+
+
+@router.get("/products/{id}/timeline", response_model=list[ProductEventRead])
+async def get_product_events(
+    id: UUID,
+    service: ProductDep,
+) -> list[ProductEventRead]:
+    product = await service.get(id)
+    if product is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Product with given ID not found",
+        )
+    events = sorted(product.timeline, key=lambda event: event.created_at)
+    return [
+        ProductEventRead.model_validate(event, from_attributes=True)
+        for event in events
+    ]
 
 
 @router.delete("/products/")

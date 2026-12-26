@@ -53,8 +53,8 @@ class Product(SQLModel,table=True):
     sa_relationship_kwargs={"lazy":"selectin"})
 
     @property
-    def status(self) -> ProductStatus:
-        return self.timeline[-1].status if self.timeline else ProductStatus.placed
+    def status(self) -> ProductStatus|None:
+        return self.timeline[-1].status if self.timeline else None
 
 class ProductEvent(SQLModel,table=True):
     __tablename__ = "product_event"

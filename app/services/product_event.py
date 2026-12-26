@@ -11,23 +11,10 @@ class ProductEventService(BaseService[ProductEvent]):
     def __init__(self, session: AsyncSession):
         super().__init__(ProductEvent, session)
 
-    async def get_timeline(self, product_id: UUID) -> Sequence[ProductEvent]:
-        result = await self.session.execute(
-            select(ProductEvent)
-            .where(col(ProductEvent.product_id) == product_id)
-            .order_by(col(ProductEvent.created_at))
-        )
-        return result.scalars().all()
-
-    async def get_latest_event(self, product_id: UUID) -> ProductEvent | None:
-        timeline = await self.get_timeline(product_id)
-        return timeline[-1] if timeline else None
-
-    async def get_latest_status(self, product: Product) -> ProductStatus | None:
-        if product is None:
+    def _get_latest_timeline(self, product: Product) -> ProductEvent | None:
+        if not product.timeline:
             return None
-        latest = await self.get_latest_event(product.id)
-        return latest.status if latest else None
+        return max(product.timeline, key=lambda event: event.created_at)
 
     def _generate_description(self, status: ProductStatus, location: int) -> str:
         match status:
@@ -45,7 +32,7 @@ class ProductEventService(BaseService[ProductEvent]):
         status: ProductStatus | None = None,
         description: str | None = None,
     ) -> ProductEvent:
-        latest_event = await self.get_latest_event(product.id)
+        latest_event = self._get_latest_timeline(product)
         if latest_event is not None:
             if location is None:
                 location = latest_event.location
