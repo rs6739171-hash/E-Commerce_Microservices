@@ -15,7 +15,7 @@ from app.schema.seller import SellerCreate
 import jwt
 
 #define path variaables 
-APP_DIR = Path(__file__).resolve()
+APP_DIR = Path(__file__).resolve().parent
 TEMPLATES = APP_DIR/"templates"
 
 

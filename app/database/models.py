@@ -45,7 +45,7 @@ class Product(SQLModel,table=True):
     estimated_delivery : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),
     default_factory= lambda : datetime.now(timezone.utc) + timedelta(days=3))
     created_at : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),
-    default= lambda : datetime.now(timezone.utc))
+    default_factory=lambda: datetime.now(timezone.utc))
     seller_id:UUID = Field(foreign_key="seller.id")
     delivery_partner_id:UUID = Field(foreign_key="delivery_partner.id")
     seller: "Seller" = Relationship(back_populates="product",
@@ -53,7 +53,7 @@ class Product(SQLModel,table=True):
     delivery_partner: "DeliveryPartner" = Relationship(back_populates="product",
     sa_relationship_kwargs={"lazy":"selectin"})
     timeline: List["ProductEvent"] = Relationship(back_populates="product",
-    sa_relationship_kwargs={"lazy":"selectin"})
+    sa_relationship_kwargs={"lazy":"selectin","cascade":"all, delete-orphan"})
 
     @property
     def status(self) -> ProductStatus|None:
@@ -65,7 +65,7 @@ class ProductEvent(SQLModel,table=True):
         postgresql.UUID,primary_key=True,default=uuid4
     ))
     created_at : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),
-    default= lambda : datetime.now(timezone.utc))
+    default_factory=lambda: datetime.now(timezone.utc))
     location : int # zipcode where event was recorded
     status :ProductStatus
     description : str | None = Field(default=None)
@@ -86,7 +86,7 @@ class Seller(User,table=True):
     address : str | None = Field(default=None)
     zip_code : int | None = Field(default=None)
     created_at : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),
-    default= lambda : datetime.now(timezone.utc))
+    default_factory=lambda: datetime.now(timezone.utc))
     
     address : str
     product: List[Product] = Relationship(back_populates="seller",
@@ -98,7 +98,7 @@ class DeliveryPartner(User,table=True):
         postgresql.UUID,primary_key=True,default=uuid4
     ))
     created_at : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),
-    default= lambda : datetime.now(timezone.utc))
+    default_factory=lambda: datetime.now(timezone.utc))
     serviceable_zipcode : List[int] = Field(sa_column=Column(ARRAY(INTEGER)))
     max_handling_capacity: int
     product: List[Product] = Relationship(back_populates="delivery_partner",

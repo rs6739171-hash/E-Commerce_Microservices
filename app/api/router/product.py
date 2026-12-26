@@ -1,16 +1,64 @@
+from pathlib import Path
 from uuid import UUID
+from fastapi import APIRouter, HTTPException, Request, status
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+
 from app.api.dependencies import (
     DeliveryPartnerDep,
     ProductDep,
     SellerDep,
 )
-from fastapi import APIRouter, HTTPException, status
-
 from app.database.models import Product
 from app.schema.product_events import ProductEventRead
 from app.schema.products import ProductCreate, ProductRead, ProductUpdate
 
 router = APIRouter(tags=["Products"])
+templates = Jinja2Templates(
+    directory=str(Path(__file__).resolve().parents[2] / "templates")
+)
+
+
+@router.get("/track", response_class=HTMLResponse)
+async def get_tracking(
+    request: Request,
+    id: UUID,
+    service: ProductDep,
+) -> HTMLResponse:
+    product = await service.get(id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    events = sorted(product.timeline, key=lambda e: e.created_at, reverse=True)
+    partner_name = (
+        product.delivery_partner.name if product.delivery_partner else "Unassigned"
+    )
+    status_label = (
+        product.status.value.replace("_", " ").title()
+        if product.status is not None
+        else "Placed"
+    )
+    context = {
+        "order_id": str(product.id),
+        "product_name": product.name,
+        "status_label": status_label,
+        "partner_name": partner_name,
+        "estimated_delivery": product.estimated_delivery.strftime("%Y-%m-%d %H:%M UTC"),
+        "events": [
+            {
+                "status_label": e.status.value.replace("_", " ").title(),
+                "created_at": e.created_at.strftime("%Y-%m-%d %H:%M UTC"),
+                "description": e.description or "",
+                "location": e.location,
+            }
+            for e in events
+        ],
+    }
+    return templates.TemplateResponse(
+        request=request,
+        name="track.html",
+        context=context,
+    )
 
 
 @router.get("/{id}", response_model=ProductRead)

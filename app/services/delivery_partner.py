@@ -1,5 +1,6 @@
 from typing import Sequence
 from fastapi import HTTPException
+from sqlalchemy import any_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
@@ -27,7 +28,7 @@ class DeliveryPartnerService(UserService[DeliveryPartner]):
     async def get_by_zipcode(self, zipcode: int) -> Sequence[DeliveryPartner]:
         result = await self.session.execute(
             select(DeliveryPartner).where(
-                col(DeliveryPartner.serviceable_zipcode).contains([zipcode])
+                any_(col(DeliveryPartner.serviceable_zipcode)) == zipcode
             )
         )
         return result.scalars().all()

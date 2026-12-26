@@ -30,8 +30,7 @@ class NotificationService:
         )
 
     async def send_email(self,recipients: list[EmailStr],subject: str, body: str, ) -> None:
-        message = MessageSchema(
-            recipients=recipients,
+        message = MessageSchema(recipients=recipients,
             subject=subject,
             body=body,
             subtype=MessageType.html,
