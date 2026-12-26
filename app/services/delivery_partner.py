@@ -1,5 +1,5 @@
 from typing import Sequence
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import any_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
@@ -10,8 +10,16 @@ from app.services.base import UserService
 
 
 class DeliveryPartnerService(UserService[DeliveryPartner]):
-    def __init__(self, session: AsyncSession) -> None:
-        super().__init__(DeliveryPartner, session)
+    def __init__(
+        self, session: AsyncSession, tasks: BackgroundTasks | None = None
+    ) -> None:
+        super().__init__(
+            DeliveryPartner,
+            session,
+            tasks=tasks,
+            verify_path="/partner/verify",
+            reset_path="/partner/reset_password_form",
+        )
 
     async def add(self, credentials: DeliveryPartnerCreate) -> DeliveryPartner:
         return await self._add_user(credentials, credentials.password)

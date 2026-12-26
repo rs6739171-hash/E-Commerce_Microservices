@@ -1,6 +1,7 @@
 from uuid import uuid4
 import uuid
 from pathlib import Path
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from app.config import securitySettings as st
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -43,4 +44,26 @@ def decode_access_token(token:str)->dict | None:
             detail= "Expired Token"
         )
     except jwt.PyJWTError:
+        return None
+
+
+_serializer = URLSafeTimedSerializer(secret_key=st.JWT_SECRET)
+
+
+def generate_url_safe_token(data: dict[str, Any], salt: str = "email-verify") -> str:
+    return _serializer.dumps(data, salt=salt)
+
+
+def decode_url_safe_token(
+    token: str,
+    expiry: timedelta = timedelta(days=1),
+    salt: str = "email-verify",
+) -> dict[str, Any] | None:
+    try:
+        return _serializer.loads(
+            token,
+            salt=salt,
+            max_age=int(expiry.total_seconds()),
+        )
+    except (BadSignature, SignatureExpired):
         return None

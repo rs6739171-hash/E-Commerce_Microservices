@@ -20,11 +20,7 @@ templates = Jinja2Templates(
 
 
 @router.get("/track", response_class=HTMLResponse)
-async def get_tracking(
-    request: Request,
-    id: UUID,
-    service: ProductDep,
-) -> HTMLResponse:
+async def get_tracking(request: Request,id: UUID,service: ProductDep,) -> HTMLResponse:
     product = await service.get(id)
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")

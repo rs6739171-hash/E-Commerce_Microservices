@@ -12,6 +12,15 @@ BASE_CONFIG = model_config = SettingsConfigDict(
         extra="ignore",
     )
 
+class AppDettings(BaseSettings):
+    model_config = BASE_CONFIG
+
+    APP_NAME : str = "Shoply"
+    APP_DOMAIN : str = "localhost:8000"
+
+_app_settings = AppDettings()
+app_settings = _app_settings
+
 
 class Settings(BaseSettings):
     model_config = BASE_CONFIG

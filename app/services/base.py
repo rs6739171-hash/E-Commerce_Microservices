@@ -1,13 +1,20 @@
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 from passlib.context import CryptContext
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import SQLModel, col, select
 
+from app.config import _app_settings
 from app.database.models import User
-from app.utils import generate_acess_token
+from app.services.notification import NotificationService
+from app.utils import (
+    decode_url_safe_token,
+    generate_acess_token,
+    generate_url_safe_token,
+)
 
 pwd_context = CryptContext(schemes=["bcrypt"])
 
@@ -40,12 +47,93 @@ class BaseService[ModelT: SQLModel]:
 
 
 class UserService[UserT: User](BaseService[UserT]):
+    def __init__(
+        self,
+        model: type[UserT],
+        session: AsyncSession,
+        tasks: BackgroundTasks | None = None,
+        verify_path: str = "/seller/verify",
+        reset_path: str = "/seller/reset_password_form",
+    ) -> None:
+        super().__init__(model, session)
+        self.notification_service = NotificationService(tasks=tasks)
+        self.verify_path = verify_path
+        self.reset_path = reset_path
+
     async def _add_user(self, credentials: BaseModel, password: str) -> UserT:
         user = self.model(
             **credentials.model_dump(exclude={"password"}),
             password_hash=pwd_context.hash(password),
         )
+        saved_user = await self._add(user)
+        user_id = str(getattr(saved_user, "id"))
+        token = generate_url_safe_token({"id": user_id})
+        verification_url = (
+            f"http://{_app_settings.APP_DOMAIN}{self.verify_path}?token={token}"
+        )
+        await self.notification_service.send_email_with_template(
+            recipients=[saved_user.email],
+            subject=f"Verify your {_app_settings.APP_NAME} email address",
+            context={
+                "app_name": _app_settings.APP_NAME,
+                "name": saved_user.name,
+                "verification_url": verification_url,
+            },
+            template_name="mail_email_verify.html",
+        )
+        return saved_user
+
+    async def verify_email(self, token: str) -> UserT:
+        data = decode_url_safe_token(token, expiry=timedelta(hours=24))
+        if data is None or "id" not in data:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid or expired verification token",
+            )
+        user = await self.get(UUID(data["id"]))
+        if user is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found",
+            )
+        user.email_verified = True
         return await self._add(user)
+
+    async def send_password_reset_link(self, email: str) -> None:
+        result = await self.session.execute(
+            select(self.model).where(col(self.model.email) == email)
+        )
+        user = result.scalar()
+        if user is None:
+            return
+        user_id = str(getattr(user, "id"))
+        token = generate_url_safe_token({"id": user_id}, salt="password-reset")
+        reset_url = (
+            f"http://{_app_settings.APP_DOMAIN}{self.reset_path}?token={token}"
+        )
+        await self.notification_service.send_email_with_template(
+            recipients=[user.email],
+            subject=f"Reset your {_app_settings.APP_NAME} password",
+            context={
+                "app_name": _app_settings.APP_NAME,
+                "name": user.name,
+                "reset_url": reset_url,
+            },
+            template_name="mail_password_reset.html",
+        )
+
+    async def reset_password(self, token: str, new_password: str) -> bool:
+        data = decode_url_safe_token(
+            token, expiry=timedelta(minutes=30), salt="password-reset"
+        )
+        if data is None or "id" not in data:
+            return False
+        user = await self.get(UUID(data["id"]))
+        if user is None:
+            return False
+        user.password_hash = pwd_context.hash(new_password)
+        await self._add(user)
+        return True
 
     async def login(self, email: str, password: str) -> str:
         result = await self.session.execute(
@@ -56,6 +144,11 @@ class UserService[UserT: User](BaseService[UserT]):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password",
+            )
+        if not user.email_verified:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Email not verified. Please verify your email before logging in.",
             )
         return generate_acess_token(
             {

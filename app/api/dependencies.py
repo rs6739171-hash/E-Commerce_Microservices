@@ -25,11 +25,13 @@ def get_product_event_service(
 ) -> ProductEventService:
     return ProductEventService(session, tasks=tasks)
 
-def get_seller_service(session:SessionDep):
-    return SellerService(session)
+def get_seller_service(session: SessionDep, tasks: BackgroundTasks):
+    return SellerService(session, tasks=tasks)
 
-def get_delivery_partner_service(session: SessionDep) -> DeliveryPartnerService:
-    return DeliveryPartnerService(session)
+def get_delivery_partner_service(
+    session: SessionDep, tasks: BackgroundTasks
+) -> DeliveryPartnerService:
+    return DeliveryPartnerService(session, tasks=tasks)
 
 async def get_access_token(token: Annotated[str, Depends(oauth2_scheme)]) -> dict[str, Any]:
     data = decode_access_token(token)

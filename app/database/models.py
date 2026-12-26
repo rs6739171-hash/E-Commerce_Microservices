@@ -77,6 +77,7 @@ class User(SQLModel):
     name:str
     email:EmailStr
     password_hash:str = Field(exclude=True)
+    email_verified : bool = Field(default=False)
 
 class Seller(User,table=True):
     __tablename__ = "seller"
