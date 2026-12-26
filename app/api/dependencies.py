@@ -10,18 +10,20 @@ from app.database.session import get_session
 from app.services.product import ProductService
 from app.utils import decode_access_token
 from sqlalchemy.ext.asyncio import create_async_engine,AsyncSession,async_sessionmaker
-from fastapi import Depends, HTTPException, status
+from fastapi import BackgroundTasks, Depends, HTTPException, status
 from typing_extensions import Annotated
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
-def get_product_service(session:SessionDep):
+def get_product_service(session: SessionDep, tasks: BackgroundTasks):
     return ProductService(
         session,
         DeliveryPartnerService(session),
-        ProductEventService(session),
+        ProductEventService(session, tasks=tasks),
     )
 
-def get_product_event_service(session: SessionDep) -> ProductEventService:
-    return ProductEventService(session)
+def get_product_event_service(
+    session: SessionDep, tasks: BackgroundTasks
+) -> ProductEventService:
+    return ProductEventService(session, tasks=tasks)
 
 def get_seller_service(session:SessionDep):
     return SellerService(session)

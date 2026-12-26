@@ -3,7 +3,7 @@ from datetime import datetime
 from uuid import UUID
 from enum import Enum
 import random
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator
 from app.database.models import ProductCategory, ProductStatus, Seller
 from app.schema.product_events import ProductEventRead
 
@@ -16,6 +16,8 @@ class BaseProduct(BaseModel):
     price : float = Field(description="Price in USD", gt=0,le=1000)
     stock : int = Field(description="Units available in Warehouse",gt=0)
     destination : int= Field(description = "Zip code of product Destination")
+    client_contact_email : EmailStr = Field(description="Client email for status notifications")
+    client_contact_phone : str | None = Field(default=None, description="Client phone number")
 
     
 class ProductRead(BaseProduct):

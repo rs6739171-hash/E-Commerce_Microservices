@@ -13,6 +13,7 @@ class ProductStatus(str, Enum):
     in_transit = "in_transit"
     out_for_delivery = "out_for_delivery"
     delivered = "delivered"
+    returned = "returned"
     
 class ProductCategory(str, Enum):
     ELECTRONICS = "electronics"
@@ -39,6 +40,8 @@ class Product(SQLModel,table=True):
     price:float = Field(gt=0)
     stock:int = Field(ge=0)
     destination : int
+    client_contact_email : EmailStr
+    client_contact_phone : str | None = Field(default=None)
     estimated_delivery : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),
     default_factory= lambda : datetime.now(timezone.utc) + timedelta(days=3))
     created_at : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),
@@ -101,12 +104,11 @@ class DeliveryPartner(User,table=True):
     product: List[Product] = Relationship(back_populates="delivery_partner",
     sa_relationship_kwargs={"lazy":"selectin"})
     @property
-    def active_products(self) -> list[Product]:
+    def active_products(self):
         return [
-            product
-            for product in self.product
-            if product.status != ProductStatus.delivered
-        ]
+        product for product in self.products
+        if product.status not in [ProductStatus.delivered, ProductStatus.returned]]
+    
     @property
     def current_handling_capacity(self) -> int:
         return self.max_handling_capacity-len(self.active_products)
