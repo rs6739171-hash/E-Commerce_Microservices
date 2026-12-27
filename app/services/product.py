@@ -1,10 +1,10 @@
 from fastapi import HTTPException
 from datetime import timedelta, datetime, timezone
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.models import Product, Seller, ProductStatus, DeliveryPartner
+from app.database.models import Product, Seller, ProductStatus, DeliveryPartner, Tag, TagName
 from app.schema.products import ProductCreate, ProductUpdate
 from app.services.base import BaseService
 from app.services.delivery_partner import DeliveryPartnerService
@@ -83,3 +83,42 @@ class ProductService(BaseService[Product]):
 
     async def delete(self, id: UUID) -> bool:
         return await super().delete(id)
+
+    # add tag to an existing product. if the tag does not exist , create it first. 
+    async def add_tag(self, product_id: UUID, tag_name: TagName) -> Product:
+        product = await self.get(product_id)
+        if product is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Product not found",
+            )
+        if any(tag.name == tag_name for tag in product.tags):
+            return product
+        tag = await tag_name.tag(self.session)
+        if tag is None:
+            tag = Tag(id=uuid4(), name=tag_name, instructions="")
+            self.session.add(tag)
+            await self.session.flush()
+        product.tags.append(tag)
+        return await self._add(product)
+
+    # method to remove the tag
+    async def remove_tag(self, product_id: UUID, tag_name: TagName) -> Product:
+        product = await self.get(product_id)
+        if product is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Product not found",
+            )
+        tag = next((t for t in product.tags if t.name == tag_name), None)
+        if tag is None:
+            return product
+        product.tags.remove(tag)
+        return await self._add(product)
+
+    async def get_by_tag(self, tag_name: TagName) -> list[Product]:
+        tag = await tag_name.tag(self.session)
+        if tag is None:
+            return []
+        return list(tag.products)
+        

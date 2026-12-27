@@ -11,7 +11,7 @@ from app.api.dependencies import (
     ReviewServiceDep,
     SellerDep,
 )
-from app.database.models import Product
+from app.database.models import Product, TagName
 from app.schema.product_events import ProductEventRead
 from app.schema.products import ProductCreate, ProductRead, ProductUpdate
 
@@ -165,3 +165,29 @@ async def delete_product(
             detail="Product with given ID not found",
         )
     return {"details": f"Deleted the Product with ID {id}"}
+
+
+@router.get("/products/tag", response_model=list[ProductRead])
+async def get_products_with_tag(
+    tag_name: TagName,
+    service: ProductDep,
+) -> list[Product]:
+    return await service.get_by_tag(tag_name)
+
+
+@router.post("/products/tag", response_model=ProductRead)
+async def add_tag(
+    id: UUID,
+    tag_name: TagName,
+    service: ProductDep,
+) -> Product:
+    return await service.add_tag(id, tag_name)
+
+
+@router.delete("/products/tag", response_model=ProductRead)
+async def remove_tag(
+    id: UUID,
+    tag_name: TagName,
+    service: ProductDep,
+) -> Product:
+    return await service.remove_tag(id, tag_name)

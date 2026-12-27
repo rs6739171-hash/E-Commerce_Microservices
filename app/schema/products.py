@@ -4,7 +4,7 @@ from uuid import UUID
 from enum import Enum
 import random
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator
-from app.database.models import ProductCategory, ProductStatus, Seller
+from app.database.models import ProductCategory, ProductStatus, Seller, TagName
 from app.schema.product_events import ProductEventRead
 
 def randowm_warehouse()->int:
@@ -20,12 +20,19 @@ class BaseProduct(BaseModel):
     client_contact_phone : str | None = Field(default=None, description="Client phone number")
 
     
+class TagRead(BaseModel):
+    name: TagName
+    instructions: str
+
+
 class ProductRead(BaseProduct):
    id:UUID
    seller:SellerRead
    status : ProductStatus
    estimated_delivery : datetime
    timeline: list[ProductEventRead] = []
+   tags: list[TagRead] = []
+   
 
 
 class ProductCreate(BaseProduct):

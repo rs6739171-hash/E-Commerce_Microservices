@@ -1,4 +1,3 @@
-from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import Seller
@@ -7,13 +6,10 @@ from app.services.base import UserService
 
 
 class SellerService(UserService[Seller]):
-    def __init__(
-        self, session: AsyncSession, tasks: BackgroundTasks | None = None
-    ) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         super().__init__(
             Seller,
             session,
-            tasks=tasks,
             verify_path="/seller/verify",
             reset_path="/seller/reset_password_form",
         )

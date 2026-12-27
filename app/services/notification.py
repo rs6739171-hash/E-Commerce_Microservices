@@ -1,5 +1,4 @@
 from typing import Any
-from fastapi import BackgroundTasks
 from pydantic import EmailStr
 
 from app.config import _app_settings
@@ -12,8 +11,8 @@ from app.worker.tasks import (
 
 
 class NotificationService:
-    def __init__(self, tasks: BackgroundTasks | None = None) -> None:
-        self.tasks = tasks
+    def __init__(self) -> None:
+        pass
 
     async def send_email(self, recipients: list[EmailStr], subject: str, body: str) -> None:
         send_email_task.delay(

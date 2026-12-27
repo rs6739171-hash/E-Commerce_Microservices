@@ -1,3 +1,4 @@
+from sqlalchemy.ext.asyncio.session import AsyncSession
 from decimal import Decimal
 from sqlalchemy.dialects import postgresql
 from sqlalchemy import Column, ARRAY, INTEGER, Numeric
@@ -5,8 +6,40 @@ from typing import Any, List
 from pydantic import EmailStr
 from datetime import datetime, timezone, timedelta
 from enum import Enum
-from sqlmodel import SQLModel, Field, Relationship
+from sqlmodel import SQLModel, Field, Relationship, col, select
 from uuid import UUID,uuid4
+
+class TagName(str, Enum):
+    EXPRESS = "express"
+    STANDARD = "standard"
+    FRAGILE = "fragile"
+    HEAVY = "heavy"
+    INTERNATIONAL = "international"
+    DOMESTIC = "domestic"
+    TEMPERATURE_CONTROLLED = "temperature_controlled"
+    GIFT = "gift"
+    RETURN = "return"
+    DOCUMENTS = "documents"
+
+    async def tag(self, session: AsyncSession) -> "Tag | None":
+        return await session.scalar(
+            select(Tag).where(col(Tag.name) == self))
+
+class ProductTag(SQLModel, table=True):
+    __tablename__ = "product_tag"
+
+    product_id: UUID = Field(foreign_key="products.id", primary_key=True)
+    tag_id: UUID = Field(foreign_key="tag.id", primary_key=True)
+
+class Tag(SQLModel,table=True):
+    __tablename__ = "tag"
+    id: UUID = Field(sa_column=Column(postgresql.UUID,default=uuid4,primary_key=True,))
+    name:TagName
+    instructions: str
+    products:list["Product"]=Relationship(
+    back_populates="tags",link_model=ProductTag,sa_relationship_kwargs={"lazy":"immediate"},
+    )
+
 
 class ProductStatus(str, Enum):
     placed = "placed"
@@ -56,6 +89,8 @@ class Product(SQLModel,table=True):
     sa_relationship_kwargs={"lazy":"selectin","cascade":"all, delete-orphan"})
     reviews : List["Review"] = Relationship(back_populates="product",
     sa_relationship_kwargs={"lazy":"selectin"})
+    tags: list[Tag] = Relationship(
+    back_populates="products",link_model=ProductTag,sa_relationship_kwargs={"lazy":"immediate"})
     
 
     @property

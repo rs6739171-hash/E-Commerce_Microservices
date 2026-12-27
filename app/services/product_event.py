@@ -1,5 +1,4 @@
 from uuid import uuid4
-from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import Product, ProductEvent, ProductStatus
@@ -8,9 +7,9 @@ from app.services.notification import NotificationService
 
 
 class ProductEventService(BaseService[ProductEvent]):
-    def __init__(self, session: AsyncSession, tasks: BackgroundTasks | None = None, ) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         super().__init__(ProductEvent, session)
-        self.notification_service = NotificationService(tasks=tasks)
+        self.notification_service = NotificationService()
 
     def _get_latest_timeline(self, product: Product) -> ProductEvent | None:
         if not product.timeline:

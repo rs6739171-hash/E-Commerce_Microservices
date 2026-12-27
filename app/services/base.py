@@ -1,7 +1,7 @@
 from datetime import timedelta
 from typing import Any
 from uuid import UUID
-from fastapi import BackgroundTasks, HTTPException, status
+from fastapi import HTTPException, status
 from passlib.context import CryptContext
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,12 +51,11 @@ class UserService[UserT: User](BaseService[UserT]):
         self,
         model: type[UserT],
         session: AsyncSession,
-        tasks: BackgroundTasks | None = None,
         verify_path: str = "/seller/verify",
         reset_path: str = "/seller/reset_password_form",
     ) -> None:
         super().__init__(model, session)
-        self.notification_service = NotificationService(tasks=tasks)
+        self.notification_service = NotificationService()
         self.verify_path = verify_path
         self.reset_path = reset_path
 
