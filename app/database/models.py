@@ -88,7 +88,7 @@ class Product(SQLModel,table=True):
     timeline: List["ProductEvent"] = Relationship(back_populates="product",
     sa_relationship_kwargs={"lazy":"selectin","cascade":"all, delete-orphan"})
     reviews : List["Review"] = Relationship(back_populates="product",
-    sa_relationship_kwargs={"lazy":"selectin"})
+    sa_relationship_kwargs={"lazy":"selectin","cascade":"all, delete-orphan"})
     tags: list[Tag] = Relationship(
     back_populates="products",link_model=ProductTag,sa_relationship_kwargs={"lazy":"immediate"})
     
