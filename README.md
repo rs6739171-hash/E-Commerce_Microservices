@@ -1,20 +1,21 @@
-# E-Commerce Microservices
+# E-Commerce Microservices (Shoply)
 
-An asynchronous e-commerce backend built with **FastAPI**, **SQLModel / SQLAlchemy (AsyncIO)**, **PostgreSQL (`asyncpg`)**, **Redis**, **Alembic**, and **FastAPI-Mail**, managed with **uv** and type-checked with **ty**.
+An asynchronous e-commerce platform built with **FastAPI**, **SQLModel / SQLAlchemy (AsyncIO)**, **PostgreSQL (`asyncpg`)**, **Redis**, **Celery**, **WebSockets**, **Alembic**, **FastAPI-Mail**, and a **React + TypeScript + Vite** frontend, managed with **uv** and type-checked with **ty**.
 
 ## Tech Stack
 
 - **Python**: `>=3.13`
-- **Package Manager**: `uv`
-- **Web Framework**: `fastapi[standard]`, `jinja2`
-- **ORM & Database**: `sqlmodel`, `sqlalchemy[asyncio]`, `asyncpg` (PostgreSQL / Supabase)
+- **Package Manager**: `uv` (Windows `.venv-win` + WSL `~/.venvs/ecommerce` for Celery & local Redis)
+- **Web Framework**: `fastapi[standard]`, `jinja2`, WebSockets, custom `X-Process-Time` middleware, `CORSMiddleware`
+- **ORM & Database**: `sqlmodel`, `sqlalchemy[asyncio]`, `asyncpg` (PostgreSQL)
 - **Migrations**: `alembic` (async PostgreSQL configuration)
-- **Caching / Token Blacklist**: `redis` (`redis.asyncio`)
-- **Authentication & Security**: `pyjwt`, `passlib[bcrypt]`, `bcrypt==4.0.1`, `itsdangerous` (salted timed tokens for email verification & password reset), OAuth2 Bearer JWT
-- **Email Notifications**: `fastapi-mail`, `aiosmtplib` (background Jinja2 HTML emails)
+- **Background Queue & Caching**: `celery>=5.7.0`, `asgiref`, `redis` (`redis.asyncio`)
+- **Authentication & Security**: `pyjwt`, `passlib[bcrypt]`, `bcrypt==4.0.1`, `itsdangerous` (salted timed tokens), OAuth2 Bearer JWT, Google Identity Services (`GOOGLE_CLIENT_ID`)
+- **Error Handling & Docs**: Centralized `AppException` handlers (`app/core/exceptions.py`), OpenAPI metadata & `openapi_tags`
+- **Email Notifications**: `fastapi-mail`, `aiosmtplib` (Celery-dispatched Jinja2 HTML emails)
+- **Frontend**: `React 19`, `TypeScript`, `Vite 6`, `lucide-react` (`frontend/`)
+- **Testing & Type Checking**: `pytest`, `httpx`, `ty==1.0.*`
 - **AI Customer Support Assistant (in progress)**: `langgraph`, `langchain-core`, `langchain-google-genai`, `pinecone`, `langsmith`, `psycopg`
-- **Configuration**: `pydantic-settings` (loads from `.env`)
-- **Type Checker**: `ty==1.0.*`
 
 ## Project Structure
 
@@ -23,71 +24,88 @@ An asynchronous e-commerce backend built with **FastAPI**, **SQLModel / SQLAlche
 ├── pyproject.toml
 ├── requirements.txt
 ├── docs/
-│   └── assistant_architecture.md # Architecture plan for AI assistant tables
+│   └── assistant_architecture.md
+├── frontend/                     # React + TypeScript + Vite UI
+│   ├── index.html
+│   ├── package.json
+│   └── src/
+│       ├── api/client.ts         # Typed REST & WebSocket base client
+│       ├── types/api.ts
+│       └── components/
+│           ├── TrackExplorer.tsx # Live WebSocket shipment tracking & tag browser
+│           ├── SellerPortal.tsx  # Seller auth, Google login, product & tag management
+│           ├── PartnerPortal.tsx # Partner auth, Google login, profile & status updates
+│           ├── AdminPortal.tsx   # Store manager console + live WebSocket refresh
+│           └── GoogleSignInButton.tsx
 └── app/
-    ├── main.py                   # FastAPI app & lifespan initialization
-    ├── config.py                 # Pydantic Settings (App, DB, Redis, JWT, Mail)
-    ├── utils.py                  # JWT & salted itsdangerous URL-safe token helpers
+    ├── main.py                   # FastAPI app, OpenAPI metadata, CORS, middleware, lifespan
+    ├── config.py                 # Pydantic Settings (App, DB, Redis, JWT, Mail, Admin, Google)
+    ├── utils.py                  # JWT, salted itsdangerous tokens, Google ID token verification
     ├── core/
-    │   └── security.py           # OAuth2PasswordBearer schemes (Seller & Delivery Partner)
+    │   ├── exceptions.py         # Centralized AppException hierarchy & FastAPI handlers
+    │   ├── security.py           # OAuth2PasswordBearer schemes (Seller, Partner, Admin)
+    │   └── ws.py                 # WebSocket ConnectionManager
     ├── database/
-    │   ├── models.py             # SQLModel tables (Product, ProductEvent, Seller, DeliveryPartner, Assistant tables)
+    │   ├── models.py             # Product, ProductEvent, Tag, ProductTag, Review, Seller, DeliveryPartner, Assistant tables
     │   ├── session.py            # AsyncEngine, AsyncSession, create_db_tables
-    │   └── redis.py              # Redis JTI blacklist helpers
+    │   └── redis.py              # Redis JTI blacklist helpers (DB 0)
     ├── schema/
-    │   ├── products.py           # ProductCreate, ProductRead, ProductUpdate
+    │   ├── admin.py              # AdminDashboardRead
+    │   ├── auth.py               # GoogleLoginRequest
+    │   ├── products.py           # ProductCreate, ProductRead, ProductUpdate, TagRead
     │   ├── product_events.py     # ProductEventCreate, ProductEventRead
+    │   ├── review.py             # ReviewCreate, ReviewRead
     │   ├── seller.py             # SellerCreate, SellerRead
     │   ├── delivery_partner.py   # DeliveryPartnerCreate, DeliveryPartnerRead, DeliveryPartnerUpdate
-    │   └── assistant.py          # Schemas for Orders, Refunds, Events, Messages, Memory, KB
+    │   └── assistant.py          # Assistant schemas
     ├── services/
-    │   ├── base.py               # Generic BaseService & UserService (auth, email verify, password reset)
-    │   ├── product.py            # ProductService(BaseService[Product])
-    │   ├── product_event.py      # ProductEventService (timeline + email notifications)
-    │   ├── notification.py       # NotificationService (FastMail + Jinja2 templates + BackgroundTasks)
+    │   ├── base.py               # Generic BaseService & UserService (auth, email verify, reset, Google login)
+    │   ├── admin.py              # AdminService (store overview, products, sellers, partners, reviews)
+    │   ├── product.py            # ProductService (CRUD + tags)
+    │   ├── product_event.py      # ProductEventService (timeline, email notifications, WS broadcast)
+    │   ├── notification.py       # NotificationService (dispatches Celery email tasks)
+    │   ├── review.py             # ReviewService
     │   ├── seller.py             # SellerService(UserService[Seller])
     │   └── delivery_partner.py   # DeliveryPartnerService(UserService[DeliveryPartner])
-    ├── templates/
-    │   ├── mail_placed.html
-    │   ├── mail_in_transit.html
-    │   ├── mail_out_for_delivery.html
-    │   ├── mail_delivered.html
-    │   ├── mail_email_verify.html
-    │   ├── mail_password_reset.html
-    │   ├── reset_password.html
-    │   ├── reset_password_result.html
-    │   └── track.html
+    ├── worker/
+    │   └── tasks.py              # Celery app (Redis DB 9) & async_to_sync FastMail tasks
+    ├── templates/                # Jinja2 HTML email, tracking, review, and password reset templates
     ├── api/
-    │   ├── dependencies.py       # Service, token, background-task, and current-user dependencies
-    │   ├── routers.py            # Aggregates product, seller, and delivery_partner routers
+    │   ├── dependencies.py       # Service, token, and role dependencies
+    │   ├── routers.py            # Aggregates product, seller, delivery_partner, admin, ws routers
     │   └── router/
-    │       ├── product.py        # Product, timeline & HTML tracking endpoints
-    │       ├── seller.py         # Seller auth, verification, password reset & dashboard endpoints
-    │       └── delivery_partner.py # Delivery Partner auth, verification, password reset & profile endpoints
-    ├── migrations/
-    │   ├── env.py                # Async Alembic environment using settings.POSTGRES_URL
-    │   ├── script.py.mako
-    │   └── versions/             # Alembic revision history
-    └── Customer_support_assistant/ # AI Customer Support Assistant module & seed data
+    │       ├── product.py        # Product, timeline, tag, review & tracking endpoints
+    │       ├── seller.py         # Seller auth, verification, password reset & Google login
+    │       ├── delivery_partner.py # Delivery Partner auth, profile & Google login
+    │       ├── admin.py          # Store Admin login, dashboard & listings
+    │       └── ws.py             # WebSocket endpoints (/ws/products/{id}, /ws/admin)
+    ├── migrations/               # Async Alembic environment & versions
+    ├── tests/
+    │   └── test_main.py          # End-to-end API tests with DB & Redis cleanup
+    └── Customer_support_assistant/
 ```
 
 ## Setup
 
-### 1. Install dependencies
+### 1. Python Environments
+
+On Windows (`.venv-win`):
 
 ```powershell
-uv sync
+$env:VIRTUAL_ENV = ".venv-win"
+uv sync --active
+.\.venv-win\Scripts\Activate.ps1
 ```
 
-Activate the virtual environment (PowerShell):
+On WSL Ubuntu (for Redis & Celery worker):
 
-```powershell
-.venv\Scripts\Activate.ps1
+```bash
+source ~/.venvs/ecommerce/bin/activate
 ```
 
 ### 2. Configure `.env`
 
-Create a `.env` file in the project root with your PostgreSQL, Redis, JWT, and SMTP credentials:
+Root `.env`:
 
 ```env
 APP_NAME=Shoply
@@ -99,7 +117,9 @@ DB_PORT=5432
 DB_NAME=postgres
 DB_USER=<user>
 DB_PASSWORD=<password>
-REDIS_URL=redis://default:<password>@<redis-host>:<redis-port>
+
+REDIS_HOST=localhost
+REDIS_PORT=6379
 
 JWT_SECRET=<your-jwt-secret>
 JWT_ALGORITHM=HS256
@@ -110,72 +130,92 @@ MAIL_FROM=<your-email>
 MAIL_FROM_NAME=<display-name>
 MAIL_SERVER=smtp.gmail.com
 MAIL_PORT=587
+
+ADMIN_NAME=Rishabh Shukla
+ADMIN_EMAIL=<admin-email>
+ADMIN_PASSWORD=<admin-password>
+
+GOOGLE_CLIENT_ID=<google-oauth-web-client-id>
 ```
 
-*(Optional AI assistant variables: `GEMINI_API_KEY`, `PINECONE_API_KEY`, `PINECONE_INDEX`, `PINECONE_CLOUD`, `PINECONE_REGION`, `LANGSMITH_TRACING`, `LANGSMITH_ENDPOINT`, `LANGSMITH_API_KEY`.)*
+Frontend `frontend/.env`:
 
-### 3. Run Database Migrations
-
-Apply existing Alembic migrations to PostgreSQL:
-
-```powershell
-uv run alembic upgrade head
+```env
+VITE_GOOGLE_CLIENT_ID=<google-oauth-web-client-id>
 ```
 
-Generate a new migration after updating `app/database/models.py`:
+### 3. Database Migrations
 
 ```powershell
-uv run alembic revision --autogenerate -m "describe your change"
+.\.venv-win\Scripts\alembic.exe upgrade head
+.\.venv-win\Scripts\alembic.exe check
 ```
 
-Verify schema alignment:
+### 4. Frontend Dependencies
 
 ```powershell
-uv run alembic check
+cd frontend
+npm install
 ```
 
-## Running the Server
+## Running the Application
+
+1. **Redis & Celery Worker (WSL Ubuntu):**
+   ```bash
+   source ~/.venvs/ecommerce/bin/activate
+   sudo service redis-server start
+   celery -A app.worker.tasks worker --loglevel=info
+   ```
+2. **FastAPI Backend (WSL or Windows):**
+   ```bash
+   fastapi dev app/main.py --host 0.0.0.0 --port 8000
+   ```
+   - API: `http://localhost:8000`
+   - Swagger UI: `http://localhost:8000/docs`
+   - ReDoc: `http://localhost:8000/redoc`
+3. **Frontend UI (PowerShell):**
+   ```powershell
+   cd frontend
+   npm run dev
+   ```
+   - UI: `http://localhost:5173`
+
+## Testing & Type Checking
 
 ```powershell
-uv run fastapi dev
+.\.venv-win\Scripts\ty.exe check app/
+cd frontend; npm run build
 ```
 
-- API server: `http://127.0.0.1:8000`
-- Interactive Swagger docs: `http://127.0.0.1:8000/docs`
+Run the full API test suite (in WSL, automatically cleans up all created DB & Redis test data):
 
-## Type Checking
-
-```powershell
-uv run ty check
+```bash
+~/.venvs/ecommerce/bin/pytest app/tests/test_main.py -v
 ```
 
 ## API Endpoints
 
-### Products
+### Products, Tags & Reviews
 - `GET /track?id={uuid}` — Render HTML order tracking page (`track.html`)
-- `GET /{id}` — Get a product by UUID (includes `timeline` events)
-- `GET /products/{id}/timeline` — Get sorted `ProductEvent` timeline for a product
-- `POST /products` — Create a product, auto-assign a delivery partner, record `placed` event, and send confirmation email *(requires authenticated Seller)*
-- `PATCH /products?id={uuid}` — Update product/delivery status, record `ProductEvent`, and email status update *(requires assigned Delivery Partner)*
-- `DELETE /products/?id={uuid}` — Delete a product and cascade-delete its events *(requires authenticated Seller)*
+- `GET /{id}` — Get a product by UUID (includes `timeline` and `tags`)
+- `GET /products/{id}/timeline` — Get sorted `ProductEvent` timeline
+- `POST /products` — Create a product, auto-assign a delivery partner, record `placed` event, and queue email *(Seller)*
+- `PATCH /products?id={uuid}` — Update status/location/description, record `ProductEvent`, queue email, and broadcast WebSocket event *(Delivery Partner)*
+- `DELETE /products/?id={uuid}` — Delete product and cascade events/reviews *(Seller)*
+- `GET /products/tag?tag_name=...` — List all products with a tag
+- `POST /products/tag?id={uuid}&tag_name=...` — Attach a tag to a product
+- `DELETE /products/tag?id={uuid}&tag_name=...` — Detach a tag from a product
+- `GET /review?token=...` & `POST /review?token=...` — Render and submit customer product review
 
 ### Seller (`/seller`)
-- `POST /seller/signup` — Register a new seller and send verification email in background
-- `GET /seller/verify?token=...` — Verify seller email (`itsdangerous` token)
-- `POST /seller/login` — Authenticate verified seller (`403` if unverified) and return JWT access token
-- `GET /seller/dashboard` — Get current seller details *(requires Bearer token)*
-- `GET /seller/logout` — Blacklist current JWT (`jti`) in Redis
-- `GET /seller/forgot_password?email=...` — Send password reset email (`salt="password-reset"`)
-- `GET /seller/reset_password_form?token=...` — Render HTML password reset form
-- `POST /seller/reset_password?token=...` — Validate token, hash new password, and render result page
+- `POST /seller/signup`, `GET /seller/verify`, `POST /seller/login`, `POST /seller/google-login`, `GET /seller/dashboard`, `GET /seller/logout`, `GET /seller/forgot_password`, `GET /seller/reset_password_form`, `POST /seller/reset_password`
 
 ### Delivery Partner (`/partner`)
-- `POST /partner/signup` — Register a new delivery partner and send verification email in background
-- `GET /partner/verify?token=...` — Verify delivery partner email (`itsdangerous` token)
-- `POST /partner/login` — Authenticate verified delivery partner (`403` if unverified) and return JWT access token
-- `GET /partner/dashboard` — Get current delivery partner profile *(requires Bearer token)*
-- `PATCH /partner/profile` — Update `serviceable_zipcode` or `max_handling_capacity` *(requires Bearer token)*
-- `GET /partner/logout` — Blacklist current JWT (`jti`) in Redis
-- `GET /partner/forgot_password?email=...` — Send password reset email (`salt="password-reset"`)
-- `GET /partner/reset_password_form?token=...` — Render HTML password reset form
-- `POST /partner/reset_password?token=...` — Validate token, hash new password, and render result page
+- `POST /partner/signup`, `GET /partner/verify`, `POST /partner/login`, `POST /partner/google-login`, `GET /partner/dashboard`, `PATCH /partner/profile`, `GET /partner/logout`, `GET /partner/forgot_password`, `GET /partner/reset_password_form`, `POST /partner/reset_password`
+
+### Admin (`/admin`)
+- `POST /admin/login`, `POST /admin/google-login`, `GET /admin/logout`, `GET /admin/dashboard`, `GET /admin/products`, `GET /admin/sellers`, `GET /admin/partners`, `GET /admin/reviews`
+
+### WebSockets
+- `WS /ws/products/{product_id}` — Live product status & timeline updates
+- `WS /ws/admin?token={jwt}` — Live store-wide event stream for the Admin console
