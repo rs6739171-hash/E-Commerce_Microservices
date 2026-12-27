@@ -30,6 +30,10 @@ openapi_tags = [
         "name": "Delivery Partner",
         "description": "Delivery partner onboarding, profile management, authentication, and password reset.",
     },
+    {
+        "name": "Admin",
+        "description": "Store manager endpoints to view all products, sellers, delivery partners, and reviews.",
+    },
 ]
 
 app = FastAPI(

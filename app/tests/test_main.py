@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import delete
 from sqlmodel import col, select
 
+from app.config import admin_settings
 from app.database.models import (
     DeliveryPartner,
     Product,
@@ -371,6 +372,55 @@ async def _run_all_api_tests() -> None:
             )
             assert review_res.status_code == 200
 
+            # 3b. Admin routes (before product deletion so admin sees product & review)
+            assert (
+                await client.post(
+                    "/admin/login",
+                    data={"username": "wrong@example.com", "password": "wrong"},
+                )
+            ).status_code == 401
+            admin_login = await client.post(
+                "/admin/login",
+                data={
+                    "username": admin_settings.ADMIN_EMAIL,
+                    "password": admin_settings.ADMIN_PASSWORD,
+                },
+            )
+            assert admin_login.status_code == 200
+            admin_token = admin_login.json()["access_token"]
+            admin_headers = {"Authorization": f"Bearer {admin_token}"}
+            admin_payload = decode_access_token(admin_token)
+            assert admin_payload is not None
+            redis_jtis.append(admin_payload["jti"])
+
+            admin_dash = await client.get("/admin/dashboard", headers=admin_headers)
+            assert admin_dash.status_code == 200
+            assert admin_dash.json()["total_products"] >= 1
+            assert admin_dash.json()["total_reviews"] >= 1
+
+            admin_products = await client.get("/admin/products", headers=admin_headers)
+            assert admin_products.status_code == 200
+            assert any(p["id"] == str(product_id) for p in admin_products.json())
+
+            admin_sellers = await client.get("/admin/sellers", headers=admin_headers)
+            assert admin_sellers.status_code == 200
+            assert any(s["email"] == seller_email for s in admin_sellers.json())
+
+            admin_partners = await client.get("/admin/partners", headers=admin_headers)
+            assert admin_partners.status_code == 200
+            assert any(p["email"] == partner_email for p in admin_partners.json())
+
+            admin_reviews = await client.get("/admin/reviews", headers=admin_headers)
+            assert admin_reviews.status_code == 200
+            assert any(r["product_id"] == str(product_id) for r in admin_reviews.json())
+
+            assert (
+                await client.get("/admin/logout", headers=admin_headers)
+            ).status_code == 200
+            assert (
+                await client.get("/admin/dashboard", headers=admin_headers)
+            ).status_code == 401
+
             # Delete product
             del_res = await client.delete(
                 "/products/",
@@ -422,6 +472,8 @@ async def _run_all_api_tests() -> None:
 
 
 def test_all_api_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(admin_settings, "ADMIN_EMAIL", "admin@example.com")
+    monkeypatch.setattr(admin_settings, "ADMIN_PASSWORD", "AdminPass123!")
     monkeypatch.setattr(
         notification_module.send_email_task, "delay", lambda *a, **kw: None
     )

@@ -1,9 +1,11 @@
 from uuid import UUID
 from app.database.redis import is_jti_blacklisted
 from typing import Any
+from app.config import admin_settings
 from app.core.exceptions import InvalidToken
-from app.core.security import oauth2_scheme, oauth2_scheme_partner
+from app.core.security import oauth2_scheme, oauth2_scheme_admin, oauth2_scheme_partner
 from app.database.models import DeliveryPartner, Seller
+from app.services.admin import AdminService
 from app.services.delivery_partner import DeliveryPartnerService
 from app.services.product_event import ProductEventService
 from app.services.seller import SellerService
@@ -33,6 +35,9 @@ def get_delivery_partner_service(session: SessionDep) -> DeliveryPartnerService:
 
 def get_review_service(session: SessionDep) -> ReviewService:
     return ReviewService(session)
+
+def get_admin_service(session: SessionDep) -> AdminService:
+    return AdminService(session)
 
 async def get_access_token(token: Annotated[str, Depends(oauth2_scheme)]) -> dict[str, Any]:
     data = decode_access_token(token)
@@ -92,3 +97,24 @@ DeliveryPartnerServiceDep = Annotated[
 ProductEventDep = Annotated[ProductEventService, Depends(get_product_event_service)]
 
 ReviewServiceDep = Annotated[ReviewService, Depends(get_review_service)]
+
+
+async def get_admin_access_token(
+    token: Annotated[str, Depends(oauth2_scheme_admin)],
+) -> dict[str, Any]:
+    data = decode_access_token(token)
+    if data is None or await is_jti_blacklisted(data["jti"]):
+        raise InvalidToken("Invalid access token")
+    user = data.get("user")
+    if (
+        not isinstance(user, dict)
+        or user.get("role") != "admin"
+        or user.get("email") != admin_settings.ADMIN_EMAIL
+    ):
+        raise InvalidToken("Admin authorization required")
+    return data
+
+
+AdminDep = Annotated[dict[str, Any], Depends(get_admin_access_token)]
+
+AdminServiceDep = Annotated[AdminService, Depends(get_admin_service)]

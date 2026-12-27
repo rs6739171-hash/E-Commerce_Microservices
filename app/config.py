@@ -83,6 +83,17 @@ class NotificationSettings(BaseSettings):
 notification_settings = NotificationSettings()
 
 
+class AdminSettings(BaseSettings):
+    ADMIN_NAME: str = "Store Admin"
+    ADMIN_EMAIL: str = ""
+    ADMIN_PASSWORD: str = ""
+
+    model_config = BASE_CONFIG
+
+
+admin_settings = AdminSettings()
+
+
 db_settings = get_settings()
 settings = db_settings
 securitySettings = get_security_settings()

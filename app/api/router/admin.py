@@ -1,0 +1,112 @@
+from typing import Annotated, Any
+from fastapi import APIRouter, Depends
+from fastapi.security import OAuth2PasswordRequestForm
+
+from app.api.dependencies import AdminDep, AdminServiceDep
+from app.database.models import DeliveryPartner, Product, Review, Seller
+from app.database.redis import add_jti_to_blacklist
+from app.schema.admin import AdminDashboardRead
+from app.schema.delivery_partner import DeliveryPartnerRead
+from app.schema.products import ProductRead
+from app.schema.review import ReviewRead
+from app.schema.seller import SellerRead
+
+router = APIRouter(prefix="/admin", tags=["Admin"])
+
+
+@router.post(
+    "/login",
+    summary="Admin login",
+    description="Authenticate the store admin using configured credentials and return a JWT access token.",
+    responses={401: {"description": "Invalid email or password"}},
+)
+async def login(
+    service: AdminServiceDep,
+    request_form: OAuth2PasswordRequestForm = Depends(),
+) -> dict[str, str]:
+    token = service.login(request_form.username, request_form.password)
+    return {
+        "access_token": token,
+        "type": "jwt",
+    }
+
+
+@router.get(
+    "/logout",
+    summary="Admin logout",
+    description="Blacklist the current admin JWT token in Redis.",
+    responses={401: {"description": "Invalid access token"}},
+)
+async def logout_admin(token_data: AdminDep) -> dict[str, str]:
+    await add_jti_to_blacklist(token_data["jti"])
+    return {"detail": "Successfully logged out"}
+
+
+@router.get(
+    "/dashboard",
+    response_model=AdminDashboardRead,
+    summary="Admin dashboard",
+    description="Get store-wide counts for products, sellers, delivery partners, and reviews.",
+    responses={401: {"description": "Invalid access token"}},
+)
+async def get_dashboard(
+    _admin: AdminDep,
+    service: AdminServiceDep,
+) -> AdminDashboardRead:
+    return await service.get_dashboard()
+
+
+@router.get(
+    "/products",
+    response_model=list[ProductRead],
+    summary="List all products",
+    description="View all products across all sellers and delivery partners.",
+    responses={401: {"description": "Invalid access token"}},
+)
+async def get_all_products(
+    _admin: AdminDep,
+    service: AdminServiceDep,
+) -> list[Product]:
+    return await service.get_all_products()
+
+
+@router.get(
+    "/sellers",
+    response_model=list[SellerRead],
+    summary="List all sellers",
+    description="Track all registered sellers in the store.",
+    responses={401: {"description": "Invalid access token"}},
+)
+async def get_all_sellers(
+    _admin: AdminDep,
+    service: AdminServiceDep,
+) -> list[Seller]:
+    return await service.get_all_sellers()
+
+
+@router.get(
+    "/partners",
+    response_model=list[DeliveryPartnerRead],
+    summary="List all delivery partners",
+    description="Track all registered delivery partners and their capacity/zip codes.",
+    responses={401: {"description": "Invalid access token"}},
+)
+async def get_all_partners(
+    _admin: AdminDep,
+    service: AdminServiceDep,
+) -> list[DeliveryPartner]:
+    return await service.get_all_partners()
+
+
+@router.get(
+    "/reviews",
+    response_model=list[ReviewRead],
+    summary="List all reviews",
+    description="View all customer product reviews.",
+    responses={401: {"description": "Invalid access token"}},
+)
+async def get_all_reviews(
+    _admin: AdminDep,
+    service: AdminServiceDep,
+) -> list[Review]:
+    return await service.get_all_reviews()
