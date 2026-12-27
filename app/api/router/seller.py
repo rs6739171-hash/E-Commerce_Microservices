@@ -20,24 +20,44 @@ templates = Jinja2Templates(
     directory=str(Path(__file__).resolve().parents[2] / "templates")
 )
 
-@router.post("/signup")
+@router.post(
+    "/signup",
+    response_model=SellerRead,
+    summary="Register seller",
+    description="Create a seller account and send an email verification link.",
+)
 async def register_seller(seller:SellerCreate,service:SellerServiceDep)->SellerRead:
     return SellerRead.model_validate(await service.add(seller), from_attributes=True)
 
 
-@router.get("/verify")
+@router.get(
+    "/verify",
+    summary="Verify seller email",
+    description="Verify a seller email address using the signed verification token.",
+    responses={400: {"description": "Invalid or expired verification token"}, 404: {"description": "User not found"}},
+)
 async def verify_seller_email(token: str, service: SellerServiceDep) -> dict[str, str]:
     await service.verify_email(token)
     return {"detail": "Email verified successfully"}
 
-@router.post("/login")
+@router.post(
+    "/login",
+    summary="Seller login",
+    description="Authenticate a verified seller and return a JWT access token.",
+    responses={401: {"description": "Invalid email or password"}, 403: {"description": "Email not verified"}},
+)
 async def login(service:SellerServiceDep,request_form:OAuth2PasswordRequestForm=Depends()):
     token = await service.login(request_form.username,request_form.password)
     return {
         "access_token":token,
         "type":"jwt"}
 
-@router.get("/dashboard")
+@router.get(
+    "/dashboard",
+    summary="Seller dashboard",
+    description="Return the authenticated seller profile.",
+    responses={401: {"description": "Invalid access token"}},
+)
 async def get_dashbaord(token:Annotated[str,Depends(oauth2_scheme)],session:SellerServiceDep):
     data =  decode_access_token(token)
     
@@ -46,7 +66,12 @@ async def get_dashbaord(token:Annotated[str,Depends(oauth2_scheme)],session:Sell
     seller = await session.get(data["user"]["id"])
     return seller
 
-@router.get("/logout")
+@router.get(
+    "/logout",
+    summary="Seller logout",
+    description="Blacklist the current seller JWT token in Redis.",
+    responses={401: {"description": "Invalid access token"}},
+)
 async def logout_seller(token_data : Annotated[dict,Depends(get_access_token)]):
 
     jti = token_data["jti"]
@@ -54,7 +79,11 @@ async def logout_seller(token_data : Annotated[dict,Depends(get_access_token)]):
     return {"detail": "Successfully logged out"}
 
 
-@router.get("/forgot_password")
+@router.get(
+    "/forgot_password",
+    summary="Request seller password reset",
+    description="Send a password reset email if the seller account exists.",
+)
 async def forgot_password(
     email: EmailStr,
     service: SellerServiceDep,
@@ -63,7 +92,12 @@ async def forgot_password(
     return {"detail": "If that email exists, a password reset link has been sent."}
 
 
-@router.get("/reset_password_form", response_class=HTMLResponse)
+@router.get(
+    "/reset_password_form",
+    response_class=HTMLResponse,
+    summary="Render seller password reset form",
+    description="Render the HTML form for resetting a seller password.",
+)
 async def reset_password_form(
     request: Request,
     token: str,
@@ -78,7 +112,13 @@ async def reset_password_form(
     )
 
 
-@router.post("/reset_password", response_class=HTMLResponse)
+@router.post(
+    "/reset_password",
+    response_class=HTMLResponse,
+    summary="Reset seller password",
+    description="Validate the reset token and update the seller password.",
+    responses={400: {"description": "Invalid or expired reset token"}},
+)
 async def reset_password(
     request: Request,
     token: str,

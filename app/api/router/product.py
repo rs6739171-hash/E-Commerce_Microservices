@@ -22,7 +22,13 @@ templates = Jinja2Templates(
 )
 
 
-@router.get("/track", response_class=HTMLResponse)
+@router.get(
+    "/track",
+    response_class=HTMLResponse,
+    summary="Track product shipment",
+    description="Render the HTML shipment tracking page for a product order.",
+    responses={404: {"description": "Product not found"}},
+)
 async def get_tracking(request: Request,id: UUID,service: ProductDep,) -> HTMLResponse:
     product = await service.get(id)
     if product is None:
@@ -60,7 +66,12 @@ async def get_tracking(request: Request,id: UUID,service: ProductDep,) -> HTMLRe
     )
 
 
-@router.get("/review", response_class=HTMLResponse)
+@router.get(
+    "/review",
+    response_class=HTMLResponse,
+    summary="Render product review form",
+    description="Display the HTML review submission form for a delivered product token.",
+)
 async def get_review_form(request: Request, token: str) -> HTMLResponse:
     return templates.TemplateResponse(
         request=request,
@@ -72,7 +83,13 @@ async def get_review_form(request: Request, token: str) -> HTMLResponse:
     )
 
 
-@router.post("/review", response_class=HTMLResponse)
+@router.post(
+    "/review",
+    response_class=HTMLResponse,
+    summary="Submit product review",
+    description="Validate the review token and save a 1–5 star rating with optional comments.",
+    responses={400: {"description": "Invalid or expired review token"}, 404: {"description": "Product not found"}},
+)
 async def submit_review(
     request: Request,
     token: str,
@@ -104,7 +121,13 @@ async def submit_review(
         )
 
 
-@router.get("/{id}", response_model=ProductRead)
+@router.get(
+    "/{id}",
+    response_model=ProductRead,
+    summary="Get product by ID",
+    description="Retrieve full product details, timeline events, and tags by product UUID.",
+    responses={404: {"description": "Product not found"}},
+)
 async def get_products(id: UUID, service: ProductDep) -> Product:
     product = await service.get(id)
     if product is None:
@@ -112,7 +135,14 @@ async def get_products(id: UUID, service: ProductDep) -> Product:
     return product
 
 
-@router.post("/products", response_model=ProductRead)
+@router.post(
+    "/products",
+    response_model=ProductRead,
+    summary="Create a new product",
+    description="Create a product for the authenticated seller, assign an eligible delivery partner, and record the initial placed event.",
+    response_description="Created product with assigned delivery partner and initial timeline event.",
+    responses={401: {"description": "Invalid or missing seller token"}, 406: {"description": "No delivery partners available"}},
+)
 async def craete_product(
     data: ProductCreate,
     service: ProductDep,
@@ -121,7 +151,13 @@ async def craete_product(
     return await service.add(data,seller)
 
 
-@router.patch("/products", response_model=ProductRead)
+@router.patch(
+    "/products",
+    response_model=ProductRead,
+    summary="Update product status or delivery estimate",
+    description="Update shipment status, location, notes, or estimated delivery for an assigned delivery partner.",
+    responses={403: {"description": "Not authorized to update this product"}, 404: {"description": "Product not found"}},
+)
 async def patch_product(
     id: UUID,
     body: ProductUpdate,
@@ -134,7 +170,13 @@ async def patch_product(
     return product
 
 
-@router.get("/products/{id}/timeline", response_model=list[ProductEventRead])
+@router.get(
+    "/products/{id}/timeline",
+    response_model=list[ProductEventRead],
+    summary="Get product timeline",
+    description="Return chronological shipment events for a product.",
+    responses={404: {"description": "Product not found"}},
+)
 async def get_product_events(
     id: UUID,
     service: ProductDep,
@@ -149,7 +191,12 @@ async def get_product_events(
     ]
 
 
-@router.delete("/products/")
+@router.delete(
+    "/products/",
+    summary="Delete a product",
+    description="Delete a product by ID (requires authenticated seller).",
+    responses={401: {"description": "Invalid or missing seller token"}, 404: {"description": "Product not found"}},
+)
 async def delete_product(
     id: UUID,_ : SellerDep,
     service: ProductDep,) -> dict[str, str]:
@@ -159,7 +206,12 @@ async def delete_product(
     return {"details": f"Deleted the Product with ID {id}"}
 
 
-@router.get("/products/tag", response_model=list[ProductRead])
+@router.get(
+    "/products/tag",
+    response_model=list[ProductRead],
+    summary="Get products by tag",
+    description="List all products associated with the specified tag.",
+)
 async def get_products_with_tag(
     tag_name: TagName,
     service: ProductDep,
@@ -167,7 +219,13 @@ async def get_products_with_tag(
     return await service.get_by_tag(tag_name)
 
 
-@router.post("/products/tag", response_model=ProductRead)
+@router.post(
+    "/products/tag",
+    response_model=ProductRead,
+    summary="Add tag to product",
+    description="Attach a tag to a product, creating the tag record if it does not already exist.",
+    responses={404: {"description": "Product not found"}},
+)
 async def add_tag(
     id: UUID,
     tag_name: TagName,
@@ -176,7 +234,13 @@ async def add_tag(
     return await service.add_tag(id, tag_name)
 
 
-@router.delete("/products/tag", response_model=ProductRead)
+@router.delete(
+    "/products/tag",
+    response_model=ProductRead,
+    summary="Remove tag from product",
+    description="Detach a tag from a product.",
+    responses={404: {"description": "Product not found"}},
+)
 async def remove_tag(
     id: UUID,
     tag_name: TagName,

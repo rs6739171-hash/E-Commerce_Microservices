@@ -25,7 +25,12 @@ templates = Jinja2Templates(
 )
 
 
-@router.post("/signup", response_model=DeliveryPartnerRead)
+@router.post(
+    "/signup",
+    response_model=DeliveryPartnerRead,
+    summary="Register delivery partner",
+    description="Create a delivery partner account and send an email verification link.",
+)
 async def register_delivery_partner(
     partner: DeliveryPartnerCreate,
     service: DeliveryPartnerServiceDep,
@@ -35,7 +40,12 @@ async def register_delivery_partner(
     )
 
 
-@router.get("/verify")
+@router.get(
+    "/verify",
+    summary="Verify delivery partner email",
+    description="Verify a delivery partner email address using the signed verification token.",
+    responses={400: {"description": "Invalid or expired verification token"}, 404: {"description": "User not found"}},
+)
 async def verify_delivery_partner_email(
     token: str,
     service: DeliveryPartnerServiceDep,
@@ -44,7 +54,12 @@ async def verify_delivery_partner_email(
     return {"detail": "Email verified successfully"}
 
 
-@router.post("/login")
+@router.post(
+    "/login",
+    summary="Delivery partner login",
+    description="Authenticate a verified delivery partner and return a JWT access token.",
+    responses={401: {"description": "Invalid email or password"}, 403: {"description": "Email not verified"}},
+)
 async def login(
     service: DeliveryPartnerServiceDep,
     request_form: OAuth2PasswordRequestForm = Depends(),
@@ -56,12 +71,24 @@ async def login(
     }
 
 
-@router.get("/dashboard", response_model=DeliveryPartnerRead)
+@router.get(
+    "/dashboard",
+    response_model=DeliveryPartnerRead,
+    summary="Delivery partner dashboard",
+    description="Return the authenticated delivery partner profile.",
+    responses={401: {"description": "Invalid access token"}},
+)
 async def get_dashboard(partner: DeliveryPartnerDep) -> DeliveryPartnerRead:
     return DeliveryPartnerRead.model_validate(partner, from_attributes=True)
 
 
-@router.patch("/profile", response_model=DeliveryPartnerRead)
+@router.patch(
+    "/profile",
+    response_model=DeliveryPartnerRead,
+    summary="Update delivery partner profile",
+    description="Update serviceable zip codes or maximum handling capacity for the authenticated partner.",
+    responses={401: {"description": "Invalid access token"}},
+)
 async def update_profile(
     body: DeliveryPartnerUpdate,
     partner: DeliveryPartnerDep,
@@ -71,7 +98,12 @@ async def update_profile(
     return DeliveryPartnerRead.model_validate(updated, from_attributes=True)
 
 
-@router.get("/logout")
+@router.get(
+    "/logout",
+    summary="Delivery partner logout",
+    description="Blacklist the current delivery partner JWT token in Redis.",
+    responses={401: {"description": "Invalid access token"}},
+)
 async def logout_partner(
     token_data: Annotated[dict[str, Any], Depends(get_partner_access_token)],
 ) -> dict[str, str]:
@@ -80,7 +112,11 @@ async def logout_partner(
     return {"detail": "Successfully logged out"}
 
 
-@router.get("/forgot_password")
+@router.get(
+    "/forgot_password",
+    summary="Request delivery partner password reset",
+    description="Send a password reset email if the delivery partner account exists.",
+)
 async def forgot_password(
     email: EmailStr,
     service: DeliveryPartnerServiceDep,
@@ -89,7 +125,12 @@ async def forgot_password(
     return {"detail": "If that email exists, a password reset link has been sent."}
 
 
-@router.get("/reset_password_form", response_class=HTMLResponse)
+@router.get(
+    "/reset_password_form",
+    response_class=HTMLResponse,
+    summary="Render delivery partner password reset form",
+    description="Render the HTML form for resetting a delivery partner password.",
+)
 async def reset_password_form(
     request: Request,
     token: str,
@@ -104,7 +145,13 @@ async def reset_password_form(
     )
 
 
-@router.post("/reset_password", response_class=HTMLResponse)
+@router.post(
+    "/reset_password",
+    response_class=HTMLResponse,
+    summary="Reset delivery partner password",
+    description="Validate the reset token and update the delivery partner password.",
+    responses={400: {"description": "Invalid or expired reset token"}},
+)
 async def reset_password(
     request: Request,
     token: str,

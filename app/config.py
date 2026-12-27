@@ -16,6 +16,11 @@ class AppDettings(BaseSettings):
 
     APP_NAME : str = "Shoply"
     APP_DOMAIN : str = "localhost:8000"
+    CORS_ORIGINS: list[str] = [
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://localhost:8000",
+    ]
 
 _app_settings = AppDettings()
 app_settings = _app_settings

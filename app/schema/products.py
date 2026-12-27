@@ -12,12 +12,12 @@ def randowm_warehouse()->int:
 
 class BaseProduct(BaseModel):
     name : str = Field(description="Product Title",
-    min_length=3,max_length=100)
-    price : float = Field(description="Price in USD", gt=0,le=1000)
-    stock : int = Field(description="Units available in Warehouse",gt=0)
-    destination : int= Field(description = "Zip code of product Destination")
-    client_contact_email : EmailStr = Field(description="Client email for status notifications")
-    client_contact_phone : str | None = Field(default=None, description="Client phone number")
+    min_length=3,max_length=100, examples=["Wireless Mechanical Keyboard"])
+    price : float = Field(description="Price in USD", gt=0,le=1000, examples=[129.99])
+    stock : int = Field(description="Units available in Warehouse",gt=0, examples=[25])
+    destination : int= Field(description = "Zip code of product Destination", examples=[11001])
+    client_contact_email : EmailStr = Field(description="Client email for status notifications", examples=["buyer@example.com"])
+    client_contact_phone : str | None = Field(default=None, description="Client phone number", examples=["+1-555-0100"])
 
     
 class TagRead(BaseModel):
@@ -39,7 +39,7 @@ class ProductCreate(BaseProduct):
     pass
 
 class ProductUpdate(BaseModel):
-    status: ProductStatus | None = Field(default=None)
-    location: int | None = Field(default=None)
-    description: str | None = Field(default=None)
-    estimated_delivery: datetime | None = Field(default=None)
+    status: ProductStatus | None = Field(default=None, description="Updated shipment status", examples=[ProductStatus.in_transit])
+    location: int | None = Field(default=None, description="Zip code where the event occurred", examples=[11003])
+    description: str | None = Field(default=None, description="Event note", examples=["Arrived at regional sorting hub"])
+    estimated_delivery: datetime | None = Field(default=None, description="Updated estimated delivery timestamp")
