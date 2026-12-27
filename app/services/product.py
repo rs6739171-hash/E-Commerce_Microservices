@@ -1,8 +1,9 @@
-from fastapi import HTTPException
 from datetime import timedelta, datetime, timezone
 from typing import Any
 from uuid import UUID, uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import ClientNotAuthorized, ProductNotFound
 
 from app.database.models import Product, Seller, ProductStatus, DeliveryPartner, Tag, TagName
 from app.schema.products import ProductCreate, ProductUpdate
@@ -49,10 +50,7 @@ class ProductService(BaseService[Product]):
         if product is None:
             return None
         if product.delivery_partner_id != partner.id:
-            raise HTTPException(
-                status_code=403,
-                detail="You are not authorized to update this product",
-            )
+            raise ClientNotAuthorized("You are not authorized to update this product")
         update_data = product_update.model_dump(exclude_none=True)
 
         create_event = (
@@ -88,10 +86,7 @@ class ProductService(BaseService[Product]):
     async def add_tag(self, product_id: UUID, tag_name: TagName) -> Product:
         product = await self.get(product_id)
         if product is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Product not found",
-            )
+            raise ProductNotFound()
         if any(tag.name == tag_name for tag in product.tags):
             return product
         tag = await tag_name.tag(self.session)
@@ -106,10 +101,7 @@ class ProductService(BaseService[Product]):
     async def remove_tag(self, product_id: UUID, tag_name: TagName) -> Product:
         product = await self.get(product_id)
         if product is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Product not found",
-            )
+            raise ProductNotFound()
         tag = next((t for t in product.tags if t.name == tag_name), None)
         if tag is None:
             return product

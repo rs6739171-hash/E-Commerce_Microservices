@@ -1,6 +1,7 @@
 from uuid import UUID
 from app.database.redis import is_jti_blacklisted
 from typing import Any
+from app.core.exceptions import InvalidToken
 from app.core.security import oauth2_scheme, oauth2_scheme_partner
 from app.database.models import DeliveryPartner, Seller
 from app.services.delivery_partner import DeliveryPartnerService
@@ -11,7 +12,7 @@ from app.services.product import ProductService
 from app.services.review import ReviewService
 from app.utils import decode_access_token
 from sqlalchemy.ext.asyncio import create_async_engine,AsyncSession,async_sessionmaker
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends
 from typing_extensions import Annotated
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 def get_product_service(session: SessionDep):
@@ -36,10 +37,7 @@ def get_review_service(session: SessionDep) -> ReviewService:
 async def get_access_token(token: Annotated[str, Depends(oauth2_scheme)]) -> dict[str, Any]:
     data = decode_access_token(token)
     if data is None or await is_jti_blacklisted(data["jti"]):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid access token",
-        )
+        raise InvalidToken("Invalid access token")
     return data
 #Get logged in seller
 async def get_current_seller(
@@ -48,16 +46,10 @@ async def get_current_seller(
 ) -> Seller:
     user = token_data.get("user")
     if not isinstance(user, dict) or "id" not in user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token payload",
-        )
+        raise InvalidToken("Invalid token payload")
     seller = await session.get(Seller,UUID (user["id"]))
     if seller is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Seller not found",
-        )
+        raise InvalidToken("Seller not found")
     return seller
 
 SellerDep = Annotated[Seller,Depends(get_current_seller)]
@@ -74,10 +66,7 @@ async def get_partner_access_token(
 ) -> dict[str, Any]:
     data = decode_access_token(token)
     if data is None or await is_jti_blacklisted(data["jti"]):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid access token",
-        )
+        raise InvalidToken("Invalid access token")
     return data
 
 
@@ -87,16 +76,10 @@ async def get_current_partner(
 ) -> DeliveryPartner:
     user = token_data.get("user")
     if not isinstance(user, dict) or "id" not in user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token payload",
-        )
+        raise InvalidToken("Invalid token payload")
     partner = await session.get(DeliveryPartner, UUID(user["id"]))
     if partner is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Delivery partner not found",
-        )
+        raise InvalidToken("Delivery partner not found")
     return partner
 
 

@@ -1,8 +1,9 @@
 from typing import Sequence
-from fastapi import HTTPException
 from sqlalchemy import any_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
+
+from app.core.exceptions import DeliveryPartnerNotAvailable
 
 from app.database.models import DeliveryPartner, Product, ProductStatus
 from app.schema.delivery_partner import DeliveryPartnerCreate, DeliveryPartnerUpdate
@@ -47,4 +48,4 @@ class DeliveryPartnerService(UserService[DeliveryPartner]):
                 partner.product.append(product)
 
                 return partner
-        raise HTTPException(status_code=406, detail="No Delivery Partners found")
+        raise DeliveryPartnerNotAvailable()

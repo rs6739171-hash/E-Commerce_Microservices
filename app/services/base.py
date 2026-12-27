@@ -1,13 +1,18 @@
 from datetime import timedelta
 from typing import Any
 from uuid import UUID
-from fastapi import HTTPException, status
 from passlib.context import CryptContext
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import SQLModel, col, select
 
 from app.config import _app_settings
+from app.core.exceptions import (
+    BadRequestError,
+    EmailNotVerified,
+    InvalidCredentials,
+    UserNotFound,
+)
 from app.database.models import User
 from app.services.notification import NotificationService
 from app.utils import (
@@ -85,16 +90,10 @@ class UserService[UserT: User](BaseService[UserT]):
     async def verify_email(self, token: str) -> UserT:
         data = decode_url_safe_token(token, expiry=timedelta(hours=24))
         if data is None or "id" not in data:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid or expired verification token",
-            )
+            raise BadRequestError("Invalid or expired verification token")
         user = await self.get(UUID(data["id"]))
         if user is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User not found",
-            )
+            raise UserNotFound()
         user.email_verified = True
         return await self._add(user)
 
@@ -140,15 +139,9 @@ class UserService[UserT: User](BaseService[UserT]):
         )
         user = result.scalar()
         if user is None or not pwd_context.verify(password, user.password_hash):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid email or password",
-            )
+            raise InvalidCredentials()
         if not user.email_verified:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Email not verified. Please verify your email before logging in.",
-            )
+            raise EmailNotVerified()
         return generate_acess_token(
             {
                 "user": {

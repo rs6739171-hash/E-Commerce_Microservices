@@ -4,8 +4,9 @@ from app.config import _app_settings
 from app.database.redis import add_jti_to_blacklist
 from redis.exceptions import RedisError
 from app.database.models import Seller
+from app.core.exceptions import InvalidToken
 from app.utils import decode_access_token
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from app.core.security import oauth2_scheme
@@ -41,10 +42,7 @@ async def get_dashbaord(token:Annotated[str,Depends(oauth2_scheme)],session:Sell
     data =  decode_access_token(token)
     
     if data is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail = "invalid access token"
-        )
+        raise InvalidToken("Invalid access token")
     seller = await session.get(data["user"]["id"])
     return seller
 

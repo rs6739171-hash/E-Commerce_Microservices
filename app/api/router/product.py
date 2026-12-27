@@ -1,10 +1,11 @@
 from pathlib import Path
 from uuid import UUID
-from fastapi import APIRouter, Form, HTTPException, Request, status
+from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from app.config import _app_settings
+from app.core.exceptions import AppException, ProductNotFound
 from app.api.dependencies import (
     DeliveryPartnerDep,
     ProductDep,
@@ -25,7 +26,7 @@ templates = Jinja2Templates(
 async def get_tracking(request: Request,id: UUID,service: ProductDep,) -> HTMLResponse:
     product = await service.get(id)
     if product is None:
-        raise HTTPException(status_code=404, detail="Product not found")
+        raise ProductNotFound()
 
     events = sorted(product.timeline, key=lambda e: e.created_at, reverse=True)
     partner_name = (
@@ -90,7 +91,7 @@ async def submit_review(
                 "app_name": _app_settings.APP_NAME,
             },
         )
-    except HTTPException as exc:
+    except AppException as exc:
         return templates.TemplateResponse(
             request=request,
             name="review_result.html",
@@ -107,7 +108,7 @@ async def submit_review(
 async def get_products(id: UUID, service: ProductDep) -> Product:
     product = await service.get(id)
     if product is None:
-        raise HTTPException(status_code=404, detail="Product not found")
+        raise ProductNotFound()
     return product
 
 
@@ -129,10 +130,7 @@ async def patch_product(
 ) -> Product:
     product = await service.update(id, body, partner)
     if product is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Product with given ID not found",
-        )
+        raise ProductNotFound("Product with given ID not found")
     return product
 
 
@@ -143,10 +141,7 @@ async def get_product_events(
 ) -> list[ProductEventRead]:
     product = await service.get(id)
     if product is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Product with given ID not found",
-        )
+        raise ProductNotFound("Product with given ID not found")
     events = sorted(product.timeline, key=lambda event: event.created_at)
     return [
         ProductEventRead.model_validate(event, from_attributes=True)
@@ -160,10 +155,7 @@ async def delete_product(
     service: ProductDep,) -> dict[str, str]:
     deleted = await service.delete(id)
     if not deleted:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Product with given ID not found",
-        )
+        raise ProductNotFound("Product with given ID not found")
     return {"details": f"Deleted the Product with ID {id}"}
 
 

@@ -6,7 +6,7 @@ from app.config import securitySettings as st
 from datetime import datetime, timedelta, timezone
 from typing import Any
 import jwt
-from fastapi import HTTPException, status
+from app.core.exceptions import InvalidToken
 from passlib.context import CryptContext
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
@@ -39,10 +39,7 @@ def decode_access_token(token:str)->dict | None:
             )
 
     except jwt.ExpiredSignatureError:
-        raise HTTPException(
-            status_code = 401,
-            detail= "Expired Token"
-        )
+        raise InvalidToken("Expired Token")
     except jwt.PyJWTError:
         return None
 

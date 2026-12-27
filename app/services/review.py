@@ -1,7 +1,8 @@
 from datetime import timedelta
 from uuid import UUID, uuid4
-from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import BadRequestError, ProductNotFound
 
 from app.database.models import Product, Review
 from app.services.base import BaseService
@@ -22,16 +23,10 @@ class ReviewService(BaseService[Review]):
             token, expiry=timedelta(days=7), salt="product-review"
         )
         if data is None or "id" not in data:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid or expired review token",
-            )
+            raise BadRequestError("Invalid or expired review token")
         product = await self.session.get(Product, UUID(data["id"]))
         if product is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Product not found",
-            )
+            raise ProductNotFound()
         review = Review(
             id=uuid4(),
             product_id=product.id,
