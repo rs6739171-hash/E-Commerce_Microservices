@@ -7,7 +7,7 @@ from app.config import admin_settings
 from app.core.exceptions import InvalidCredentials
 from app.database.models import DeliveryPartner, Product, Review, Seller
 from app.schema.admin import AdminDashboardRead
-from app.utils import generate_acess_token
+from app.utils import generate_acess_token, verify_google_id_token
 
 
 class AdminService:
@@ -24,6 +24,22 @@ class AdminService:
             and hmac.compare_digest(password, configured_password)
         ):
             raise InvalidCredentials()
+        return generate_acess_token(
+            {
+                "user": {
+                    "role": "admin",
+                    "email": admin_settings.ADMIN_EMAIL,
+                }
+            }
+        )
+
+    async def login_with_google(self, id_token: str) -> str:
+        configured_email = admin_settings.ADMIN_EMAIL.strip().lower()
+        if not configured_email:
+            raise InvalidCredentials("Admin credentials are not configured")
+        info = await verify_google_id_token(id_token)
+        if not hmac.compare_digest(info["email"].strip().lower(), configured_email):
+            raise InvalidCredentials("Google account is not authorized as admin")
         return generate_acess_token(
             {
                 "user": {

@@ -13,6 +13,7 @@ from app.api.dependencies import (
     get_partner_access_token,
 )
 from app.database.redis import add_jti_to_blacklist
+from app.schema.auth import GoogleLoginRequest
 from app.schema.delivery_partner import (
     DeliveryPartnerCreate,
     DeliveryPartnerRead,
@@ -69,6 +70,20 @@ async def login(
         "access_token": token,
         "type": "jwt",
     }
+
+
+@router.post(
+    "/google-login",
+    summary="Delivery partner login with Google",
+    description="Verify a Google Identity ID token and return a delivery partner JWT access token.",
+    responses={400: {"description": "Google login not configured"}, 401: {"description": "Invalid Google ID token"}},
+)
+async def google_login(
+    body: GoogleLoginRequest,
+    service: DeliveryPartnerServiceDep,
+) -> dict[str, str]:
+    token = await service.login_with_google(body.credential)
+    return {"access_token": token, "type": "jwt"}
 
 
 @router.get(

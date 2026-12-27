@@ -1,6 +1,6 @@
 from datetime import timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 from passlib.context import CryptContext
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +19,7 @@ from app.utils import (
     decode_url_safe_token,
     generate_acess_token,
     generate_url_safe_token,
+    verify_google_id_token,
 )
 
 pwd_context = CryptContext(schemes=["bcrypt"])
@@ -142,6 +143,36 @@ class UserService[UserT: User](BaseService[UserT]):
             raise InvalidCredentials()
         if not user.email_verified:
             raise EmailNotVerified()
+        return generate_acess_token(
+            {
+                "user": {
+                    "id": str(getattr(user, "id")),
+                }
+            }
+        )
+
+    async def login_with_google(self, id_token: str) -> str:
+        info = await verify_google_id_token(id_token)
+        result = await self.session.execute(
+            select(self.model).where(col(self.model.email) == info["email"])
+        )
+        user = result.scalar()
+        if user is None:
+            extra: dict[str, Any] = {}
+            if hasattr(self.model, "serviceable_zipcode"):
+                extra["serviceable_zipcode"] = []
+                extra["max_handling_capacity"] = 1
+            user = self.model(
+                name=info["name"],
+                email=info["email"],
+                password_hash=pwd_context.hash(uuid4().hex),
+                email_verified=True,
+                **extra,
+            )
+            user = await self._add(user)
+        elif not user.email_verified:
+            user.email_verified = True
+            user = await self._add(user)
         return generate_acess_token(
             {
                 "user": {

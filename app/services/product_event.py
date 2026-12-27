@@ -1,6 +1,7 @@
 from uuid import uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ws import ws_manager
 from app.database.models import Product, ProductEvent, ProductStatus
 from app.services.base import BaseService
 from app.services.notification import NotificationService
@@ -53,4 +54,18 @@ class ProductEventService(BaseService[ProductEvent]):
             status=resolved_status,
             description=resolved_description,
         )
+        event_payload = {
+            "type": "product_event",
+            "product_id": str(product.id),
+            "status": resolved_status.value,
+            "event": {
+                "id": str(saved_event.id),
+                "created_at": saved_event.created_at.isoformat(),
+                "location": saved_event.location,
+                "status": saved_event.status.value,
+                "description": saved_event.description,
+            },
+        }
+        await ws_manager.broadcast(f"product:{product.id}", event_payload)
+        await ws_manager.broadcast("admin", event_payload)
         return saved_event

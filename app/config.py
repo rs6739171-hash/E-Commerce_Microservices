@@ -94,6 +94,15 @@ class AdminSettings(BaseSettings):
 admin_settings = AdminSettings()
 
 
+class GoogleAuthSettings(BaseSettings):
+    GOOGLE_CLIENT_ID: str = ""
+
+    model_config = BASE_CONFIG
+
+
+google_auth_settings = GoogleAuthSettings()
+
+
 db_settings = get_settings()
 settings = db_settings
 securitySettings = get_security_settings()

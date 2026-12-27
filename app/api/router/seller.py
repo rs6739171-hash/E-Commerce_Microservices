@@ -13,6 +13,7 @@ from app.core.security import oauth2_scheme
 from typing_extensions import Annotated
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 from app.api.dependencies import SellerServiceDep, get_access_token
+from app.schema.auth import GoogleLoginRequest
 from app.schema.seller import SellerCreate, SellerRead
 
 router = APIRouter(prefix="/seller",tags=["Seller"])
@@ -51,6 +52,20 @@ async def login(service:SellerServiceDep,request_form:OAuth2PasswordRequestForm=
     return {
         "access_token":token,
         "type":"jwt"}
+
+
+@router.post(
+    "/google-login",
+    summary="Seller login with Google",
+    description="Verify a Google Identity ID token and return a seller JWT access token.",
+    responses={400: {"description": "Google login not configured"}, 401: {"description": "Invalid Google ID token"}},
+)
+async def google_login(
+    body: GoogleLoginRequest,
+    service: SellerServiceDep,
+) -> dict[str, str]:
+    token = await service.login_with_google(body.credential)
+    return {"access_token": token, "type": "jwt"}
 
 @router.get(
     "/dashboard",

@@ -6,6 +6,7 @@ from app.api.dependencies import AdminDep, AdminServiceDep
 from app.database.models import DeliveryPartner, Product, Review, Seller
 from app.database.redis import add_jti_to_blacklist
 from app.schema.admin import AdminDashboardRead
+from app.schema.auth import GoogleLoginRequest
 from app.schema.delivery_partner import DeliveryPartnerRead
 from app.schema.products import ProductRead
 from app.schema.review import ReviewRead
@@ -29,6 +30,20 @@ async def login(
         "access_token": token,
         "type": "jwt",
     }
+
+
+@router.post(
+    "/google-login",
+    summary="Admin login with Google",
+    description="Verify a Google Identity ID token matching ADMIN_EMAIL and return an admin JWT access token.",
+    responses={400: {"description": "Google login not configured"}, 401: {"description": "Unauthorized Google account"}},
+)
+async def google_login(
+    body: GoogleLoginRequest,
+    service: AdminServiceDep,
+) -> dict[str, str]:
+    token = await service.login_with_google(body.credential)
+    return {"access_token": token, "type": "jwt"}
 
 
 @router.get(

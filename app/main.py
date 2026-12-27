@@ -34,6 +34,10 @@ openapi_tags = [
         "name": "Admin",
         "description": "Store manager endpoints to view all products, sellers, delivery partners, and reviews.",
     },
+    {
+        "name": "WebSockets",
+        "description": "Real-time WebSocket streams for product tracking and store admin updates.",
+    },
 ]
 
 app = FastAPI(
