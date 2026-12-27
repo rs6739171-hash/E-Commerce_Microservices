@@ -1,7 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote_plus
-from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -31,15 +30,11 @@ class Settings(BaseSettings):
     DB_NAME: str
     DB_USER: str
     DB_PASSWORD: str
-    REDIS_URL: str
+    REDIS_HOST: str
+    REDIS_PORT: int
 
-    @field_validator("REDIS_URL")
-    @classmethod
-    def normalize_redis_url(cls, value: str) -> str:
-        cleaned = value.strip()
-        if cleaned.startswith("redis-cli -u "):
-            cleaned = cleaned.removeprefix("redis-cli -u ").strip()
-        return cleaned
+    def REDIS_URL(self, db: int = 0) -> str:
+        return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{db}"
 
     @property
     def POSTGRES_URL(self) -> str:

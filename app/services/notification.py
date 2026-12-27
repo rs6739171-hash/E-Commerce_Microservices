@@ -1,45 +1,26 @@
-from pathlib import Path
 from typing import Any
 from fastapi import BackgroundTasks
-from fastapi_mail import ConnectionConfig, FastMail, MessageSchema, MessageType
-from pydantic import EmailStr, SecretStr
+from pydantic import EmailStr
 
-from app.config import _app_settings, notification_settings
+from app.config import _app_settings
 from app.database.models import Product, ProductStatus
 from app.utils import generate_url_safe_token
-
-TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
+from app.worker.tasks import (
+    send_email as send_email_task,
+    send_email_with_template as send_email_with_template_task,
+)
 
 
 class NotificationService:
     def __init__(self, tasks: BackgroundTasks | None = None) -> None:
         self.tasks = tasks
-        self.fastmail = FastMail(
-            ConnectionConfig(
-                MAIL_USERNAME=notification_settings.MAIL_USERNAME,
-                MAIL_PASSWORD=SecretStr(notification_settings.MAIL_PASSWORD),
-                MAIL_FROM=notification_settings.MAIL_FROM,
-                MAIL_PORT=notification_settings.MAIL_PORT,
-                MAIL_SERVER=notification_settings.MAIL_SERVER,
-                MAIL_FROM_NAME=notification_settings.MAIL_FROM_NAME,
-                MAIL_STARTTLS=notification_settings.MAIL_STARTTLS,
-                MAIL_SSL_TLS=notification_settings.MAIL_SSL_TLS,
-                USE_CREDENTIALS=notification_settings.USE_CREDENTIALS,
-                VALIDATE_CERTS=notification_settings.VALIDATE_CERTS,
-                TEMPLATE_FOLDER=TEMPLATE_DIR,
-            )
-        )
 
-    async def send_email(self,recipients: list[EmailStr],subject: str, body: str, ) -> None:
-        message = MessageSchema(recipients=recipients,
+    async def send_email(self, recipients: list[EmailStr], subject: str, body: str) -> None:
+        send_email_task.delay(
+            recipients=[str(recipient) for recipient in recipients],
             subject=subject,
             body=body,
-            subtype=MessageType.html,
         )
-        if self.tasks is not None:
-            self.tasks.add_task(self.fastmail.send_message, message)
-        else:
-            await self.fastmail.send_message(message)
 
     async def send_email_with_template(
         self,
@@ -48,18 +29,12 @@ class NotificationService:
         context: dict[str, Any],
         template_name: str,
     ) -> None:
-        message = MessageSchema(
-            recipients=recipients,
+        send_email_with_template_task.delay(
+            recipients=[str(recipient) for recipient in recipients],
             subject=subject,
-            template_body=context,
-            subtype=MessageType.html,
+            context=context,
+            template_name=template_name,
         )
-        if self.tasks is not None:
-            self.tasks.add_task(
-                self.fastmail.send_message, message, template_name=template_name
-            )
-        else:
-            await self.fastmail.send_message(message, template_name=template_name)
 
     async def send_product_event_email(
         self,
