@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+os.environ.setdefault("NEMOGUARDRAILS_LLM_FRAMEWORK", "langchain")
+
 from nemoguardrails import LLMRails, RailsConfig
 
 from app.Customer_support_assistant.main.config import settings
@@ -18,6 +20,7 @@ MAX_USER_WORDS = 500
 @lru_cache(maxsize=1)
 def get_rails() -> LLMRails:
     """Load and cache the primary NeMo Guardrails runtime."""
+    os.environ.setdefault("NEMOGUARDRAILS_LLM_FRAMEWORK", "langchain")
     if settings.GEMINI_API_KEY:
         os.environ["GOOGLE_API_KEY"] = settings.GEMINI_API_KEY
     config = RailsConfig.from_path(str(RAILS_DIR))
@@ -27,6 +30,7 @@ def get_rails() -> LLMRails:
 @lru_cache(maxsize=1)
 def get_fallback_rails() -> LLMRails:
     """Load and cache the fallback NeMo Guardrails runtime using GEMINI_API_KEY_2."""
+    os.environ.setdefault("NEMOGUARDRAILS_LLM_FRAMEWORK", "langchain")
     fallback_key = settings.GEMINI_API_KEY_2.strip() or settings.GEMINI_API_KEY
     if fallback_key:
         os.environ["GOOGLE_API_KEY"] = fallback_key

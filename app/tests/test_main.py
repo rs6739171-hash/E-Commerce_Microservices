@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -12,9 +13,11 @@ from sqlmodel import col, select
 from app.config import admin_settings
 from app.database.models import (
     DeliveryPartner,
+    Order,
     Product,
     ProductEvent,
     ProductTag,
+    RefundRequest,
     Review,
     Seller,
     Tag,
@@ -33,8 +36,18 @@ async def _cleanup_test_records(
     product_ids: list[UUID],
     created_tag_names: list[TagName],
     redis_jtis: list[str],
+    test_order_ids: list[str] | None = None,
 ) -> None:
     async with async_session() as session:
+        if test_order_ids:
+            await session.execute(
+                delete(RefundRequest).where(
+                    col(RefundRequest.order_id).in_(test_order_ids)
+                )
+            )
+            await session.execute(
+                delete(Order).where(col(Order.id).in_(test_order_ids))
+            )
         if product_ids:
             await session.execute(
                 delete(Review).where(col(Review.product_id).in_(product_ids))
@@ -104,6 +117,7 @@ async def _run_all_api_tests() -> None:
     product_ids: list[UUID] = []
     created_tag_names: list[TagName] = []
     redis_jtis: list[str] = []
+    test_order_ids: list[str] = []
 
     tag_existed_before = await _tag_exists(TagName.EXPRESS)
 
@@ -414,6 +428,52 @@ async def _run_all_api_tests() -> None:
             assert admin_reviews.status_code == 200
             assert any(r["product_id"] == str(product_id) for r in admin_reviews.json())
 
+            # 3c. AI Assistant max-words guardrail & Admin HITL Refund Approval
+            long_msg = " ".join(["refund"] * 505)
+            chat_res = await client.post(
+                "/assistant/chat",
+                json={"message": long_msg, "customer_id": "test-user"},
+            )
+            assert chat_res.status_code == 200
+            assert "500 words" in chat_res.json()["answer"]
+
+            test_order_id = f"ORD-TEST-{unique}"
+            test_order_ids.append(test_order_id)
+            test_req_id = uuid4()
+            async with async_session() as session:
+                session.add(
+                    Order(
+                        id=test_order_id,
+                        customer="Test Customer",
+                        status="Delayed",
+                        amount=Decimal("42.00"),
+                        delivered=False,
+                        refunded=False,
+                    )
+                )
+                session.add(
+                    RefundRequest(
+                        id=test_req_id,
+                        thread_id=str(uuid4()),
+                        order_id=test_order_id,
+                        decision="pending",
+                        amount=Decimal("42.00"),
+                    )
+                )
+                await session.commit()
+
+            reqs_res = await client.get("/admin/refund-requests", headers=admin_headers)
+            assert reqs_res.status_code == 200
+            assert any(r["id"] == str(test_req_id) for r in reqs_res.json())
+
+            decide_res = await client.post(
+                f"/admin/refund-requests/{test_req_id}/decide",
+                headers=admin_headers,
+                json={"approved": True, "manager_note": "Approved in test"},
+            )
+            assert decide_res.status_code == 200
+            assert decide_res.json()["decision"] == "approved"
+
             assert (
                 await client.get("/admin/logout", headers=admin_headers)
             ).status_code == 200
@@ -467,6 +527,7 @@ async def _run_all_api_tests() -> None:
             product_ids=product_ids,
             created_tag_names=created_tag_names,
             redis_jtis=redis_jtis,
+            test_order_ids=test_order_ids,
         )
         await engine.dispose()
 
