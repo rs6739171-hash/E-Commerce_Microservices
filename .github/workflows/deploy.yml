@@ -23,7 +23,7 @@ jobs:
           pip install uv
           uv venv .venv-ci
           uv pip install --python .venv-ci/bin/python -r requirements.txt
-          .venv-ci/bin/ty check app/
+          .venv-ci/bin/ty check --python .venv-ci/bin/python app/
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
