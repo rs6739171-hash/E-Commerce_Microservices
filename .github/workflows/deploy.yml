@@ -146,8 +146,13 @@ jobs:
             ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}
             GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}
             EOF
-            aws ecr get-login-password --region "${{ vars.AWS_REGION }}" | docker login --username AWS --password-stdin "$REGISTRY"
-            docker pull "$REGISTRY/shoply-backend:latest"
-            docker stop shoply-backend || true
-            docker rm shoply-backend || true
-            docker run -d --name shoply-backend --restart unless-stopped --env-file /home/ec2-user/.env.prod -p 8000:8000 "$REGISTRY/shoply-backend:latest"
+            if ! command -v docker >/dev/null 2>&1; then
+              sudo dnf install -y docker
+              sudo systemctl enable --now docker
+              sudo usermod -aG docker ec2-user
+            fi
+            aws ecr get-login-password --region "${{ vars.AWS_REGION }}" | sudo docker login --username AWS --password-stdin "$REGISTRY"
+            sudo docker pull "$REGISTRY/shoply-backend:latest"
+            sudo docker stop shoply-backend || true
+            sudo docker rm shoply-backend || true
+            sudo docker run -d --name shoply-backend --restart unless-stopped --env-file /home/ec2-user/.env.prod -p 8000:8000 "$REGISTRY/shoply-backend:latest"

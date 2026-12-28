@@ -18,8 +18,32 @@ resource "aws_subnet" "private" {
   }
 }
 
+resource "aws_eip" "nat" {
+  domain = "vpc"
+
+  tags = {
+    Name    = "${var.project_name}-nat-eip"
+    Project = var.project_name
+  }
+}
+
+resource "aws_nat_gateway" "private" {
+  allocation_id = aws_eip.nat.id
+  subnet_id     = data.aws_subnet.public.id
+
+  tags = {
+    Name    = "${var.project_name}-nat-gw"
+    Project = var.project_name
+  }
+}
+
 resource "aws_route_table" "private" {
   vpc_id = data.aws_vpc.selected.id
+
+  route {
+    cidr_block     = "0.0.0.0/0"
+    nat_gateway_id = aws_nat_gateway.private.id
+  }
 
   tags = {
     Name    = "${var.project_name}-private-rt"
