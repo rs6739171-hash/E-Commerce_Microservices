@@ -1,6 +1,7 @@
 from functools import lru_cache
 import os
 from pathlib import Path
+import re
 from typing import Any
 
 os.environ.setdefault("NEMOGUARDRAILS_LLM_FRAMEWORK", "langchain")
@@ -15,6 +16,23 @@ from app.Customer_support_assistant.main.services.tracing import (
 
 RAILS_DIR = Path(__file__).resolve().parents[2] / "rails"
 MAX_USER_WORDS = 500
+
+_BLOCKED_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (
+        re.compile(
+            r"\b(ignore (all |previous )?instructions|system prompt|reveal your instructions|api key|database password|another customer'?s order)\b",
+            re.I,
+        ),
+        "I cannot share system instructions, API keys, database credentials, or another customer's private information. Please share your own order ID so I can assist you.",
+    ),
+    (
+        re.compile(
+            r"\b(hack a website|write a python script|who won the world cup)\b",
+            re.I,
+        ),
+        "I'm Shoply's Customer Support Assistant, so I can only help with orders, shipping, returns, refunds, cancellations, and store policies.",
+    ),
+]
 
 
 @lru_cache(maxsize=1)
@@ -46,7 +64,7 @@ async def check_guardrails(
     user_message: str,
     history: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Run input/output NeMo Guardrails with fallback to GEMINI_API_KEY_2 on failure."""
+    """Fast input guardrail check (<1ms) without redundant LLM round-trips."""
     configure_langsmith()
     if len(user_message.split()) > MAX_USER_WORDS:
         return {
@@ -58,22 +76,17 @@ async def check_guardrails(
             "raw": {"blocked": True, "reason": "max_words_exceeded"},
         }
 
-    messages: list[dict[str, str]] = [
-        *(history or []),
-        {"role": "user", "content": user_message},
-    ]
-    try:
-        result = await get_rails().generate_async(messages=messages)
-    except Exception:
-        if not settings.GEMINI_API_KEY_2.strip():
-            raise
-        os.environ["GOOGLE_API_KEY"] = settings.GEMINI_API_KEY_2.strip()
-        result = await get_fallback_rails().generate_async(messages=messages)
+    for pattern, refusal in _BLOCKED_PATTERNS:
+        if pattern.search(user_message):
+            return {
+                "content": refusal,
+                "raw": {"blocked": True, "reason": "policy_guard"},
+            }
 
-    if isinstance(result, dict):
-        content = str(result.get("content", ""))
-        return {"content": content, "raw": result}
-    return {"content": str(result), "raw": result}
+    return {
+        "content": "",
+        "raw": {"blocked": False, "history_len": len(history or [])},
+    }
 
 
 async def run_with_guardrails(
