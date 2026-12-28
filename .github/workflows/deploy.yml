@@ -71,7 +71,7 @@ jobs:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: |
           docker build \
-            --build-arg VITE_API_BASE_URL="${{ vars.VITE_API_BASE_URL }}" \
+            --build-arg VITE_API_BASE_URL="/api" \
             --build-arg VITE_GOOGLE_CLIENT_ID="${{ vars.VITE_GOOGLE_CLIENT_ID }}" \
             -t $ECR_REGISTRY/shoply-frontend:latest ./frontend
           docker push $ECR_REGISTRY/shoply-frontend:latest
@@ -81,10 +81,29 @@ jobs:
     needs: build-and-push
     runs-on: ubuntu-latest
     steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Resolve live EC2 IPs from AWS
+        id: ec2-ips
+        run: |
+          FRONTEND_IP=$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=shoply-frontend-ec2" "Name=instance-state-name,Values=running" \
+            --query "Reservations[0].Instances[0].PublicIpAddress" --output text)
+          BACKEND_IP=$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=shoply-backend-ec2" "Name=instance-state-name,Values=running" \
+            --query "Reservations[0].Instances[0].PrivateIpAddress" --output text)
+          echo "frontend_ip=$FRONTEND_IP" >> "$GITHUB_OUTPUT"
+          echo "backend_ip=$BACKEND_IP" >> "$GITHUB_OUTPUT"
+
       - name: Deploy Frontend to Public EC2
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: ${{ vars.FRONTEND_EC2_IP }}
+          host: ${{ steps.ec2-ips.outputs.frontend_ip }}
           username: ec2-user
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
@@ -92,19 +111,24 @@ jobs:
             export AWS_SECRET_ACCESS_KEY="${{ secrets.AWS_SECRET_ACCESS_KEY }}"
             export AWS_DEFAULT_REGION="${{ vars.AWS_REGION }}"
             REGISTRY="${{ needs.build-and-push.outputs.registry }}"
-            aws ecr get-login-password --region "${{ vars.AWS_REGION }}" | docker login --username AWS --password-stdin "$REGISTRY"
-            docker pull "$REGISTRY/shoply-frontend:latest"
-            docker stop shoply-frontend || true
-            docker rm shoply-frontend || true
-            docker run -d --name shoply-frontend --restart unless-stopped -p 80:80 "$REGISTRY/shoply-frontend:latest"
+            if ! command -v docker >/dev/null 2>&1; then
+              sudo dnf install -y docker
+              sudo systemctl enable --now docker
+              sudo usermod -aG docker ec2-user
+            fi
+            aws ecr get-login-password --region "${{ vars.AWS_REGION }}" | sudo docker login --username AWS --password-stdin "$REGISTRY"
+            sudo docker pull "$REGISTRY/shoply-frontend:latest"
+            sudo docker stop shoply-frontend || true
+            sudo docker rm shoply-frontend || true
+            sudo docker run -d --name shoply-frontend --restart unless-stopped -e BACKEND_HOST="${{ steps.ec2-ips.outputs.backend_ip }}" -p 80:80 "$REGISTRY/shoply-frontend:latest"
 
       - name: Deploy Backend to Private EC2
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: ${{ vars.BACKEND_EC2_IP }}
+          host: ${{ steps.ec2-ips.outputs.backend_ip }}
           username: ec2-user
           key: ${{ secrets.EC2_SSH_KEY }}
-          proxy_host: ${{ vars.FRONTEND_EC2_IP }}
+          proxy_host: ${{ steps.ec2-ips.outputs.frontend_ip }}
           proxy_username: ec2-user
           proxy_key: ${{ secrets.EC2_SSH_KEY }}
           script: |
@@ -146,6 +170,7 @@ jobs:
             ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}
             GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}
             EOF
+            chmod 600 /home/ec2-user/.env.prod
             if ! command -v docker >/dev/null 2>&1; then
               sudo dnf install -y docker
               sudo systemctl enable --now docker

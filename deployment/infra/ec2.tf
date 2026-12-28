@@ -40,6 +40,16 @@ resource "aws_instance" "frontend" {
   }
 }
 
+resource "aws_eip" "frontend" {
+  domain   = "vpc"
+  instance = aws_instance.frontend.id
+
+  tags = {
+    Name    = "${var.project_name}-frontend-eip"
+    Project = var.project_name
+  }
+}
+
 resource "aws_instance" "backend" {
   ami                         = data.aws_ami.al2023.id
   instance_type               = var.instance_type

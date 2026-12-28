@@ -19,8 +19,8 @@ output "frontend_instance_id" {
 }
 
 output "frontend_public_ip" {
-  description = "Public IP of the frontend EC2 instance"
-  value       = aws_instance.frontend.public_ip
+  description = "Elastic Public IP of the frontend EC2 instance"
+  value       = aws_eip.frontend.public_ip
 }
 
 output "backend_instance_id" {
