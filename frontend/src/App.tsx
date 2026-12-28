@@ -1,14 +1,47 @@
-import { useCallback, useState } from "react";
-import { Package, ShieldCheck, Store, Truck } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Toaster, toast } from "sonner";
+import { api } from "./api/client";
 import { AdminPortal } from "./components/AdminPortal";
+import { CartDrawer } from "./components/CartDrawer";
+import { CheckoutView } from "./components/CheckoutView";
+import { CommandSearchModal } from "./components/CommandSearchModal";
+import { Footer } from "./components/Footer";
+import { Navbar, type AppView } from "./components/Navbar";
+import { OrdersAndTrackView } from "./components/OrdersAndTrackView";
 import { PartnerPortal } from "./components/PartnerPortal";
+import { ProductDetailModal } from "./components/ProductDetailModal";
 import { SellerPortal } from "./components/SellerPortal";
-import { TrackExplorer } from "./components/TrackExplorer";
-
-type PortalTab = "track" | "seller" | "partner" | "admin";
+import { StorefrontCatalogView } from "./components/StorefrontCatalogView";
+import { ALL_TAGS, type Product } from "./types/api";
+import type { CartItem, LocalOrder } from "./types/store";
 
 export function App() {
-  const [tab, setTab] = useState<PortalTab>("track");
+  const [view, setView] = useState<AppView>("storefront");
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
+
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    try {
+      const raw = localStorage.getItem("shoply_cart");
+      return raw ? (JSON.parse(raw) as CartItem[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [orders, setOrders] = useState<LocalOrder[]>(() => {
+    try {
+      const raw = localStorage.getItem("shoply_orders");
+      return raw ? (JSON.parse(raw) as LocalOrder[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
   const [sellerToken, setSellerToken] = useState<string | null>(() =>
     localStorage.getItem("shoply_seller_token")
   );
@@ -18,13 +51,88 @@ export function App() {
   const [adminToken, setAdminToken] = useState<string | null>(() =>
     localStorage.getItem("shoply_admin_token")
   );
-  const [notice, setNotice] = useState<{
-    type: "success" | "error";
-    msg: string;
-  } | null>(null);
+
+  useEffect(() => {
+    localStorage.setItem("shoply_cart", JSON.stringify(cart));
+  }, [cart]);
+
+  useEffect(() => {
+    localStorage.setItem("shoply_orders", JSON.stringify(orders));
+  }, [orders]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const loadCatalog = useCallback(async () => {
+    setLoadingCatalog(true);
+    try {
+      const results = await Promise.allSettled(
+        ALL_TAGS.map((tag) => api.getProductsByTag(tag))
+      );
+      const map = new Map<string, Product>();
+      for (const res of results) {
+        if (res.status === "fulfilled") {
+          for (const item of res.value) {
+            map.set(item.id, item);
+          }
+        }
+      }
+      setProducts(Array.from(map.values()));
+    } finally {
+      setLoadingCatalog(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCatalog();
+  }, [loadCatalog]);
 
   const notify = useCallback((type: "success" | "error", msg: string) => {
-    setNotice({ type, msg });
+    if (type === "success") toast.success(msg);
+    else toast.error(msg);
+  }, []);
+
+  const handleAddToCart = useCallback((product: Product, quantity = 1) => {
+    setCart((prev) => {
+      const existing = prev.find((i) => i.product.id === product.id);
+      if (existing) {
+        return prev.map((i) =>
+          i.product.id === product.id
+            ? { ...i, quantity: Math.min(product.stock, i.quantity + quantity) }
+            : i
+        );
+      }
+      return [...prev, { product, quantity }];
+    });
+    toast.success(`Added ${product.name} to bag`);
+  }, []);
+
+  const handleUpdateQty = useCallback((productId: string, delta: number) => {
+    setCart((prev) =>
+      prev
+        .map((item) =>
+          item.product.id === productId
+            ? { ...item, quantity: item.quantity + delta }
+            : item
+        )
+        .filter((item) => item.quantity > 0)
+    );
+  }, []);
+
+  const handleRemoveFromCart = useCallback((productId: string) => {
+    setCart((prev) => {
+      const target = prev.find((i) => i.product.id === productId);
+      if (target) toast.success(`Removed ${target.product.name}`);
+      return prev.filter((i) => i.product.id !== productId);
+    });
   }, []);
 
   const updateSellerToken = useCallback((t: string | null) => {
@@ -45,78 +153,71 @@ export function App() {
     else localStorage.removeItem("shoply_admin_token");
   }, []);
 
+  const cartCount = cart.reduce((sum, i) => sum + i.quantity, 0);
+
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="brand">
-          <div className="brand-badge">
-            <Package size={18} />
-          </div>
-          <span>Shoply Console</span>
-        </div>
+    <div className="flex min-h-screen flex-col bg-[#FAF9F6] text-[#111827]">
+      <Toaster position="bottom-right" richColors />
 
-        <nav className="nav-tabs" aria-label="Portal navigation">
-          <button
-            type="button"
-            className={`nav-tab ${tab === "track" ? "active" : ""}`}
-            onClick={() => setTab("track")}
-          >
-            <Package size={16} /> Track & Tags
-          </button>
-          <button
-            type="button"
-            className={`nav-tab ${tab === "seller" ? "active" : ""}`}
-            onClick={() => setTab("seller")}
-          >
-            <Store size={16} /> Seller
-          </button>
-          <button
-            type="button"
-            className={`nav-tab ${tab === "partner" ? "active" : ""}`}
-            onClick={() => setTab("partner")}
-          >
-            <Truck size={16} /> Delivery Partner
-          </button>
-          <button
-            type="button"
-            className={`nav-tab ${tab === "admin" ? "active" : ""}`}
-            onClick={() => setTab("admin")}
-          >
-            <ShieldCheck size={16} /> Admin
-          </button>
-        </nav>
-      </header>
+      <Navbar
+        activeView={view}
+        onNavigate={setView}
+        cartCount={cartCount}
+        onOpenCart={() => setCartOpen(true)}
+        onOpenSearch={() => setSearchOpen(true)}
+      />
 
-      {notice && (
-        <div className={`alert ${notice.type}`} role="status">
-          <span>{notice.msg}</span>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setNotice(null)}
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+        {(view === "storefront" || view === "catalog") && (
+          <StorefrontCatalogView
+            mode={view}
+            products={products}
+            loading={loadingCatalog}
+            onSelectProduct={setSelectedProduct}
+            onQuickAdd={(p) => handleAddToCart(p, 1)}
+            onNavigateCatalog={() => setView("catalog")}
+            onNavigateTrack={() => setView("orders")}
+            onNavigateSeller={() => setView("seller")}
+          />
+        )}
 
-      <main>
-        {tab === "track" && <TrackExplorer onNotify={notify} />}
-        {tab === "seller" && (
+        {view === "checkout" && (
+          <CheckoutView
+            items={cart}
+            onCompleteOrder={(order) => {
+              setOrders((prev) => [order, ...prev]);
+              setCart([]);
+              setView("orders");
+            }}
+            onBackToCatalog={() => setView("catalog")}
+          />
+        )}
+
+        {view === "orders" && (
+          <OrdersAndTrackView
+            orders={orders}
+            onBrowseCatalog={() => setView("catalog")}
+          />
+        )}
+
+        {view === "seller" && (
           <SellerPortal
             token={sellerToken}
             onTokenChange={updateSellerToken}
             onNotify={notify}
+            onCatalogChanged={() => void loadCatalog()}
           />
         )}
-        {tab === "partner" && (
+
+        {view === "partner" && (
           <PartnerPortal
             token={partnerToken}
             onTokenChange={updatePartnerToken}
             onNotify={notify}
           />
         )}
-        {tab === "admin" && (
+
+        {view === "admin" && (
           <AdminPortal
             token={adminToken}
             onTokenChange={updateAdminToken}
@@ -124,7 +225,33 @@ export function App() {
           />
         )}
       </main>
+
+      <CommandSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        products={products}
+        onSelectProduct={setSelectedProduct}
+      />
+
+      <ProductDetailModal
+        product={selectedProduct}
+        onClose={() => setSelectedProduct(null)}
+        onAddToCart={handleAddToCart}
+      />
+
+      <CartDrawer
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        items={cart}
+        onUpdateQty={handleUpdateQty}
+        onRemove={handleRemoveFromCart}
+        onCheckout={() => setView("checkout")}
+        onBrowse={() => setView("catalog")}
+      />
+
+      <Footer onNavigate={setView} />
     </div>
   );
 }
+
 export default App;

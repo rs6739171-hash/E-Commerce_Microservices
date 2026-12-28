@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --color-canvas: #FAF9F6;
+  --color-surface: #FFFFFF;
+  --color-border: #E5E7EB;
+  --color-obsidian: #111827;
+  --color-muted: #6B7280;
+  --color-forest: #2F4F4F;
+  --color-forest-hover: #1F3636;
+}
+
+@layer base {
+  html {
+    background-color: #FAF9F6;
+    color: #111827;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    background-color: #FAF9F6;
+    color: #111827;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: "Instrument Serif", Georgia, serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

@@ -3,26 +3,35 @@ import { LogOut, PlusCircle, Store, Tag as TagIcon, Trash2 } from "lucide-react"
 import { api } from "../api/client";
 import { ALL_TAGS, type Product, type Seller, type TagName } from "../types/api";
 import { GoogleSignInButton } from "./GoogleSignInButton";
+import { Badge, statusTone } from "./ui/Badge";
+import { Button } from "./ui/Button";
 
 interface Props {
   token: string | null;
   onTokenChange: (token: string | null) => void;
   onNotify: (type: "success" | "error", msg: string) => void;
+  onCatalogChanged: () => void;
 }
 
-export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
+const inputCls =
+  "mt-1.5 w-full rounded-xl border border-[#E5E7EB] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#111827] focus:border-[#2F4F4F] focus:outline-none";
+
+export function SellerPortal({
+  token,
+  onTokenChange,
+  onNotify,
+  onCatalogChanged,
+}: Props) {
   const [authMode, setAuthMode] = useState<"login" | "signup" | "forgot">("login");
   const [profile, setProfile] = useState<Seller | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Auth form state
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [zipCode, setZipCode] = useState("");
   const [address, setAddress] = useState("");
 
-  // Product creation state
   const [pName, setPName] = useState("");
   const [pPrice, setPPrice] = useState("49.99");
   const [pStock, setPStock] = useState("10");
@@ -40,9 +49,7 @@ export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
     api
       .sellerDashboard(token)
       .then(setProfile)
-      .catch(() => {
-        onTokenChange(null);
-      });
+      .catch(() => onTokenChange(null));
   }, [token, onTokenChange]);
 
   async function handleAuth(e: React.FormEvent) {
@@ -91,7 +98,8 @@ export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
         client_contact_phone: pPhone || null,
       });
       setCreatedProduct(created);
-      onNotify("success", `Created product ${created.name} (${created.id})`);
+      onCatalogChanged();
+      onNotify("success", `Created product ${created.name}`);
     } catch (err) {
       onNotify("error", err instanceof Error ? err.message : "Create failed");
     } finally {
@@ -104,6 +112,7 @@ export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
     try {
       const updated = await api.addTag(createdProduct.id, tagToAdd);
       setCreatedProduct(updated);
+      onCatalogChanged();
       onNotify("success", `Added tag "${tagToAdd}"`);
     } catch (err) {
       onNotify("error", err instanceof Error ? err.message : "Failed to add tag");
@@ -115,6 +124,7 @@ export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
     try {
       const updated = await api.removeTag(createdProduct.id, tag);
       setCreatedProduct(updated);
+      onCatalogChanged();
     } catch (err) {
       onNotify("error", err instanceof Error ? err.message : "Failed to remove tag");
     }
@@ -126,6 +136,7 @@ export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
       await api.deleteProduct(token, createdProduct.id);
       onNotify("success", "Product deleted");
       setCreatedProduct(null);
+      onCatalogChanged();
     } catch (err) {
       onNotify("error", err instanceof Error ? err.message : "Delete failed");
     }
@@ -144,57 +155,55 @@ export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
 
   if (!token) {
     return (
-      <div className="card" style={{ maxWidth: 480, margin: "0 auto" }}>
-        <div className="card-header">
-          <h2 className="card-title">
-            <Store size={18} /> Seller Portal
-          </h2>
-          <div className="segmented">
-            <button
-              type="button"
-              className={authMode === "login" ? "active" : ""}
-              onClick={() => setAuthMode("login")}
-            >
-              Login
-            </button>
-            <button
-              type="button"
-              className={authMode === "signup" ? "active" : ""}
-              onClick={() => setAuthMode("signup")}
-            >
-              Signup
-            </button>
-            <button
-              type="button"
-              className={authMode === "forgot" ? "active" : ""}
-              onClick={() => setAuthMode("forgot")}
-            >
-              Reset
-            </button>
+      <div className="mx-auto max-w-md rounded-xl border border-[#E5E7EB] bg-white p-7">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="flex items-center gap-2 font-editorial text-3xl text-[#111827]">
+            <Store size={20} className="text-[#2F4F4F]" /> Seller Portal
+          </h1>
+          <div className="inline-flex rounded-full border border-[#E5E7EB] bg-[#FAF9F6] p-1 text-xs">
+            {(["login", "signup", "forgot"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setAuthMode(m)}
+                className={`rounded-full px-3 py-1 font-medium capitalize cursor-pointer ${
+                  authMode === m ? "bg-[#2F4F4F] text-white" : "text-[#6B7280]"
+                }`}
+              >
+                {m === "forgot" ? "Reset" : m}
+              </button>
+            ))}
           </div>
         </div>
 
-        <form onSubmit={handleAuth} className="form-stack">
+        <form onSubmit={handleAuth} className="mt-6 space-y-4">
           {authMode === "signup" && (
-            <label>
+            <label className="block text-xs font-medium text-[#6B7280]">
               Business / Seller Name
-              <input value={name} onChange={(e) => setName(e.target.value)} required />
+              <input
+                className={inputCls}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
             </label>
           )}
-          <label>
+          <label className="block text-xs font-medium text-[#6B7280]">
             Email
             <input
               type="email"
+              className={inputCls}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
           </label>
           {authMode !== "forgot" && (
-            <label>
+            <label className="block text-xs font-medium text-[#6B7280]">
               Password
               <input
                 type="password"
+                className={inputCls}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -202,22 +211,27 @@ export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
             </label>
           )}
           {authMode === "signup" && (
-            <div className="form-row">
-              <label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-xs font-medium text-[#6B7280]">
                 Zip Code
                 <input
                   type="number"
+                  className={inputCls}
                   value={zipCode}
                   onChange={(e) => setZipCode(e.target.value)}
                 />
               </label>
-              <label>
+              <label className="block text-xs font-medium text-[#6B7280]">
                 Address
-                <input value={address} onChange={(e) => setAddress(e.target.value)} />
+                <input
+                  className={inputCls}
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                />
               </label>
             </div>
           )}
-          <button className="btn btn-primary" disabled={busy}>
+          <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy
               ? "Please wait..."
               : authMode === "signup"
@@ -225,7 +239,7 @@ export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
                 : authMode === "forgot"
                   ? "Send Password Reset Link"
                   : "Sign In"}
-          </button>
+          </Button>
         </form>
 
         {authMode === "login" && (
@@ -236,7 +250,10 @@ export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
                 onTokenChange(res.access_token);
                 onNotify("success", "Signed in with Google");
               } catch (err) {
-                onNotify("error", err instanceof Error ? err.message : "Google login failed");
+                onNotify(
+                  "error",
+                  err instanceof Error ? err.message : "Google login failed"
+                );
               }
             }}
           />
@@ -246,26 +263,29 @@ export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
   }
 
   return (
-    <div className="grid-2">
-      <section className="card">
-        <div className="card-header">
-          <h2 className="card-title">
-            <PlusCircle size={18} /> Create Product
+    <div className="grid gap-8 lg:grid-cols-2">
+      <section className="rounded-xl border border-[#E5E7EB] bg-white p-6">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 font-editorial text-3xl text-[#111827]">
+            <PlusCircle size={20} className="text-[#2F4F4F]" /> Create Product
           </h2>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={handleLogout}>
+          <Button variant="secondary" size="sm" onClick={handleLogout}>
             <LogOut size={14} /> Logout
-          </button>
+          </Button>
         </div>
         {profile && (
-          <p className="muted" style={{ marginTop: 0 }}>
-            Signed in as <strong>{profile.name}</strong> ({profile.email})
+          <p className="mt-1 text-xs text-[#6B7280]">
+            Signed in as <strong className="text-[#111827]">{profile.name}</strong>{" "}
+            ({profile.email}). Create listings below to auto-assign a delivery
+            partner and notify customers.
           </p>
         )}
 
-        <form onSubmit={handleCreateProduct} className="form-stack">
-          <label>
+        <form onSubmit={handleCreateProduct} className="mt-5 space-y-4">
+          <label className="block text-xs font-medium text-[#6B7280]">
             Product Name
             <input
+              className={inputCls}
               minLength={3}
               maxLength={100}
               value={pName}
@@ -274,33 +294,36 @@ export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
               required
             />
           </label>
-          <div className="form-row">
-            <label>
+          <div className="grid grid-cols-3 gap-3">
+            <label className="block text-xs font-medium text-[#6B7280]">
               Price (USD)
               <input
                 type="number"
                 step="0.01"
                 min="0.01"
                 max="1000"
+                className={`${inputCls} tabular-nums`}
                 value={pPrice}
                 onChange={(e) => setPPrice(e.target.value)}
                 required
               />
             </label>
-            <label>
+            <label className="block text-xs font-medium text-[#6B7280]">
               Stock
               <input
                 type="number"
                 min="1"
+                className={`${inputCls} tabular-nums`}
                 value={pStock}
                 onChange={(e) => setPStock(e.target.value)}
                 required
               />
             </label>
-            <label>
-              Destination Zip
+            <label className="block text-xs font-medium text-[#6B7280]">
+              Dest. Zip
               <input
                 type="number"
+                className={`${inputCls} tabular-nums`}
                 value={pDest}
                 onChange={(e) => setPDest(e.target.value)}
                 placeholder="11001"
@@ -308,65 +331,77 @@ export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
               />
             </label>
           </div>
-          <div className="form-row">
-            <label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-medium text-[#6B7280]">
               Customer Email
               <input
                 type="email"
+                className={inputCls}
                 value={pEmail}
                 onChange={(e) => setPEmail(e.target.value)}
                 placeholder="buyer@example.com"
                 required
               />
             </label>
-            <label>
+            <label className="block text-xs font-medium text-[#6B7280]">
               Customer Phone (optional)
-              <input value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
+              <input
+                className={inputCls}
+                value={pPhone}
+                onChange={(e) => setPPhone(e.target.value)}
+              />
             </label>
           </div>
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? "Submitting..." : "Submit Order"}
-          </button>
+          <Button type="submit" size="lg" className="w-full" disabled={busy}>
+            {busy ? "Submitting..." : "Submit Product"}
+          </Button>
         </form>
       </section>
 
-      <section className="card">
-        <div className="card-header">
-          <h2 className="card-title">
-            <TagIcon size={18} /> Latest Product & Tags
-          </h2>
+      <section className="rounded-xl border border-[#E5E7EB] bg-white p-6">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-editorial text-3xl text-[#111827]">
+              <TagIcon size={20} className="text-[#2F4F4F]" /> Product & Tags
+            </h2>
+            <p className="mt-1 text-xs text-[#6B7280]">
+              Categorize your listing with discovery tags or remove it from the
+              storefront.
+            </p>
+          </div>
           {createdProduct && (
-            <button
-              type="button"
-              className="btn btn-danger btn-sm"
-              onClick={handleDeleteProduct}
-            >
+            <Button variant="danger" size="sm" onClick={handleDeleteProduct}>
               <Trash2 size={14} /> Delete
-            </button>
+            </Button>
           )}
         </div>
 
         {!createdProduct ? (
-          <p className="muted">
-            Create a product on the left to inspect its UUID, assigned timeline, and manage
-            its tags.
+          <p className="mt-4 text-sm text-[#6B7280]">
+            Create a product on the left to inspect its UUID and attach catalog
+            tags.
           </p>
         ) : (
-          <div className="form-stack">
-            <div>
-              <strong>{createdProduct.name}</strong>{" "}
-              <span className={`pill ${createdProduct.status}`}>
-                {createdProduct.status}
-              </span>
-              <div className="muted" style={{ marginTop: 4 }}>
-                UUID: <code>{createdProduct.id}</code>
+          <div className="mt-5 space-y-4">
+            <div className="rounded-xl border border-[#E5E7EB] bg-[#FAF9F6] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-sm text-[#111827]">
+                  {createdProduct.name}
+                </strong>
+                <Badge tone={statusTone(createdProduct.status)}>
+                  {createdProduct.status}
+                </Badge>
+              </div>
+              <div className="mt-1 font-mono text-xs text-[#6B7280]">
+                {createdProduct.id}
               </div>
             </div>
 
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <div className="flex gap-2">
               <select
                 value={tagToAdd}
                 onChange={(e) => setTagToAdd(e.target.value as TagName)}
+                className="flex-1 rounded-full border border-[#E5E7EB] bg-[#FAF9F6] px-4 py-2 text-sm text-[#111827]"
               >
                 {ALL_TAGS.map((t) => (
                   <option key={t} value={t}>
@@ -374,19 +409,23 @@ export function SellerPortal({ token, onTokenChange, onNotify }: Props) {
                   </option>
                 ))}
               </select>
-              <button type="button" className="btn btn-secondary" onClick={handleAddTag}>
+              <Button variant="secondary" onClick={handleAddTag}>
                 Add Tag
-              </button>
+              </Button>
             </div>
 
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            <div className="flex flex-wrap gap-2">
               {createdProduct.tags.map((t) => (
-                <span key={t.name} className="tag-chip">
+                <span
+                  key={t.name}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-[#FAF9F6] px-3 py-1 text-xs font-medium text-[#111827]"
+                >
                   {t.name}
                   <button
                     type="button"
                     aria-label={`Remove ${t.name}`}
                     onClick={() => handleRemoveTag(t.name)}
+                    className="text-[#6B7280] hover:text-red-700 cursor-pointer"
                   >
                     ×
                   </button>

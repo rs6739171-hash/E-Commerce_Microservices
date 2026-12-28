@@ -38,5 +38,20 @@
         "id": "shipping_cost",
         "title": "Shipping fees",
         "text": "Standard shipping charges are not automatically refundable. A reviewer may waive them for confirmed lost or delayed deliveries. Express delivery fees are reviewed case by case."
+    },
+    {
+        "id": "cancelled_orders",
+        "title": "Already cancelled orders",
+        "text": "Orders already marked Cancelled cannot be cancelled again. If an already-cancelled order has refunded set to false, a support reviewer can check whether a refund request is eligible."
+    },
+    {
+        "id": "category_and_high_value",
+        "title": "Category and high-value order rules",
+        "text": "High-value orders over $200 as well as Electronics and Appliances require condition or serial verification before refund approval. Books must be returned unread and undamaged. Clothing and Accessories must be unworn with tags attached."
+    },
+    {
+        "id": "order_verification",
+        "title": "Order lookup and escalation",
+        "text": "Customers must provide a valid order ID (such as ORD-1001) for order-specific lookups. Support agents must never guess order statuses or disclose another customer's order details."
     }
 ]

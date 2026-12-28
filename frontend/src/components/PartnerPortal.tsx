@@ -7,6 +7,7 @@ import {
   type ProductStatus,
 } from "../types/api";
 import { GoogleSignInButton } from "./GoogleSignInButton";
+import { Button } from "./ui/Button";
 
 interface Props {
   token: string | null;
@@ -14,23 +15,23 @@ interface Props {
   onNotify: (type: "success" | "error", msg: string) => void;
 }
 
+const inputCls =
+  "mt-1.5 w-full rounded-xl border border-[#E5E7EB] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#111827] focus:border-[#2F4F4F] focus:outline-none";
+
 export function PartnerPortal({ token, onTokenChange, onNotify }: Props) {
   const [authMode, setAuthMode] = useState<"login" | "signup" | "forgot">("login");
   const [partner, setPartner] = useState<DeliveryPartner | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Auth form
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [zipsInput, setZipsInput] = useState("11001, 11002");
   const [capacity, setCapacity] = useState("10");
 
-  // Profile edit
   const [editZips, setEditZips] = useState("");
   const [editCapacity, setEditCapacity] = useState("");
 
-  // Shipment update
   const [productId, setProductId] = useState("");
   const [status, setStatus] = useState<ProductStatus>("in_transit");
   const [location, setLocation] = useState("");
@@ -119,7 +120,7 @@ export function PartnerPortal({ token, onTokenChange, onNotify }: Props) {
         location: location ? Number(location) : undefined,
         description: description || undefined,
       });
-      onNotify("success", `Updated ${updated.name} -> ${updated.status}`);
+      onNotify("success", `Updated ${updated.name} → ${updated.status}`);
     } catch (err) {
       onNotify("error", err instanceof Error ? err.message : "Shipment update failed");
     } finally {
@@ -139,57 +140,55 @@ export function PartnerPortal({ token, onTokenChange, onNotify }: Props) {
 
   if (!token) {
     return (
-      <div className="card" style={{ maxWidth: 480, margin: "0 auto" }}>
-        <div className="card-header">
-          <h2 className="card-title">
-            <Truck size={18} /> Delivery Partner Portal
-          </h2>
-          <div className="segmented">
-            <button
-              type="button"
-              className={authMode === "login" ? "active" : ""}
-              onClick={() => setAuthMode("login")}
-            >
-              Login
-            </button>
-            <button
-              type="button"
-              className={authMode === "signup" ? "active" : ""}
-              onClick={() => setAuthMode("signup")}
-            >
-              Signup
-            </button>
-            <button
-              type="button"
-              className={authMode === "forgot" ? "active" : ""}
-              onClick={() => setAuthMode("forgot")}
-            >
-              Reset
-            </button>
+      <div className="mx-auto max-w-md rounded-xl border border-[#E5E7EB] bg-white p-7">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="flex items-center gap-2 font-editorial text-3xl text-[#111827]">
+            <Truck size={20} className="text-[#2F4F4F]" /> Partner Portal
+          </h1>
+          <div className="inline-flex rounded-full border border-[#E5E7EB] bg-[#FAF9F6] p-1 text-xs">
+            {(["login", "signup", "forgot"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setAuthMode(m)}
+                className={`rounded-full px-3 py-1 font-medium capitalize cursor-pointer ${
+                  authMode === m ? "bg-[#2F4F4F] text-white" : "text-[#6B7280]"
+                }`}
+              >
+                {m === "forgot" ? "Reset" : m}
+              </button>
+            ))}
           </div>
         </div>
 
-        <form onSubmit={handleAuth} className="form-stack">
+        <form onSubmit={handleAuth} className="mt-6 space-y-4">
           {authMode === "signup" && (
-            <label>
+            <label className="block text-xs font-medium text-[#6B7280]">
               Partner Name
-              <input value={name} onChange={(e) => setName(e.target.value)} required />
+              <input
+                className={inputCls}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
             </label>
           )}
-          <label>
+          <label className="block text-xs font-medium text-[#6B7280]">
             Email
             <input
               type="email"
+              className={inputCls}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
           </label>
           {authMode !== "forgot" && (
-            <label>
+            <label className="block text-xs font-medium text-[#6B7280]">
               Password
               <input
                 type="password"
+                className={inputCls}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -197,20 +196,22 @@ export function PartnerPortal({ token, onTokenChange, onNotify }: Props) {
             </label>
           )}
           {authMode === "signup" && (
-            <div className="form-row">
-              <label>
-                Serviceable Zips (comma-separated)
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-xs font-medium text-[#6B7280]">
+                Serviceable Zips
                 <input
+                  className={inputCls}
                   value={zipsInput}
                   onChange={(e) => setZipsInput(e.target.value)}
                   required
                 />
               </label>
-              <label>
+              <label className="block text-xs font-medium text-[#6B7280]">
                 Max Capacity
                 <input
                   type="number"
                   min="1"
+                  className={`${inputCls} tabular-nums`}
                   value={capacity}
                   onChange={(e) => setCapacity(e.target.value)}
                   required
@@ -218,7 +219,7 @@ export function PartnerPortal({ token, onTokenChange, onNotify }: Props) {
               </label>
             </div>
           )}
-          <button className="btn btn-primary" disabled={busy}>
+          <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy
               ? "Please wait..."
               : authMode === "signup"
@@ -226,7 +227,7 @@ export function PartnerPortal({ token, onTokenChange, onNotify }: Props) {
                 : authMode === "forgot"
                   ? "Send Password Reset Link"
                   : "Sign In"}
-          </button>
+          </Button>
         </form>
 
         {authMode === "login" && (
@@ -237,7 +238,10 @@ export function PartnerPortal({ token, onTokenChange, onNotify }: Props) {
                 onTokenChange(res.access_token);
                 onNotify("success", "Signed in with Google");
               } catch (err) {
-                onNotify("error", err instanceof Error ? err.message : "Google login failed");
+                onNotify(
+                  "error",
+                  err instanceof Error ? err.message : "Google login failed"
+                );
               }
             }}
           />
@@ -247,31 +251,39 @@ export function PartnerPortal({ token, onTokenChange, onNotify }: Props) {
   }
 
   return (
-    <div className="grid-2">
-      <section className="card">
-        <div className="card-header">
-          <h2 className="card-title">
-            <Truck size={18} /> Update Shipment Status
-          </h2>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={handleLogout}>
+    <div className="grid gap-8 lg:grid-cols-2">
+      <section className="rounded-xl border border-[#E5E7EB] bg-white p-6">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-editorial text-3xl text-[#111827]">
+              <Truck size={20} className="text-[#2F4F4F]" /> Update Shipment
+            </h2>
+            <p className="mt-1 text-xs text-[#6B7280]">
+              Record transit milestones to trigger live WebSocket updates and
+              customer email notifications.
+            </p>
+          </div>
+          <Button variant="secondary" size="sm" onClick={handleLogout}>
             <LogOut size={14} /> Logout
-          </button>
+          </Button>
         </div>
 
-        <form onSubmit={handleUpdateShipment} className="form-stack">
-          <label>
+        <form onSubmit={handleUpdateShipment} className="mt-5 space-y-4">
+          <label className="block text-xs font-medium text-[#6B7280]">
             Product UUID
             <input
+              className={inputCls}
               value={productId}
               onChange={(e) => setProductId(e.target.value)}
               placeholder="Assigned product UUID"
               required
             />
           </label>
-          <div className="form-row">
-            <label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs font-medium text-[#6B7280]">
               Status
               <select
+                className={inputCls}
                 value={status}
                 onChange={(e) => setStatus(e.target.value as ProductStatus)}
               >
@@ -282,61 +294,70 @@ export function PartnerPortal({ token, onTokenChange, onNotify }: Props) {
                 ))}
               </select>
             </label>
-            <label>
+            <label className="block text-xs font-medium text-[#6B7280]">
               Location Zip
               <input
                 type="number"
+                className={`${inputCls} tabular-nums`}
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="11003"
               />
             </label>
           </div>
-          <label>
+          <label className="block text-xs font-medium text-[#6B7280]">
             Event Description
             <input
+              className={inputCls}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Out for delivery"
             />
           </label>
-          <button className="btn btn-primary" disabled={busy}>
-            Update Shipment
-          </button>
+          <Button type="submit" size="lg" className="w-full" disabled={busy}>
+            Update Shipment Status
+          </Button>
         </form>
       </section>
 
-      <section className="card">
-        <div className="card-header">
-          <h2 className="card-title">Partner Profile</h2>
-        </div>
+      <section className="rounded-xl border border-[#E5E7EB] bg-white p-6">
+        <h2 className="font-editorial text-3xl text-[#111827]">
+          Partner Profile
+        </h2>
+        <p className="mt-1 text-xs text-[#6B7280]">
+          Configure serviceable postal codes and concurrent shipment capacity
+          for automatic order assignment.
+        </p>
         {partner && (
-          <p className="muted" style={{ marginTop: 0 }}>
-            <strong>{partner.name}</strong> ({partner.email})
+          <p className="mt-1 text-xs text-[#6B7280]">
+            <strong className="text-[#111827]">{partner.name}</strong> (
+            {partner.email})
           </p>
         )}
-        <form onSubmit={handleUpdateProfile} className="form-stack">
-          <label>
+        <form onSubmit={handleUpdateProfile} className="mt-5 space-y-4">
+          <label className="block text-xs font-medium text-[#6B7280]">
             Serviceable Zip Codes (comma-separated)
             <input
+              className={inputCls}
               value={editZips}
               onChange={(e) => setEditZips(e.target.value)}
               required
             />
           </label>
-          <label>
+          <label className="block text-xs font-medium text-[#6B7280]">
             Max Handling Capacity
             <input
               type="number"
               min="1"
+              className={`${inputCls} tabular-nums`}
               value={editCapacity}
               onChange={(e) => setEditCapacity(e.target.value)}
               required
             />
           </label>
-          <button className="btn btn-secondary" disabled={busy}>
+          <Button type="submit" variant="secondary" size="lg" disabled={busy}>
             Save Profile
-          </button>
+          </Button>
         </form>
       </section>
     </div>
