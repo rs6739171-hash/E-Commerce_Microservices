@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from decimal import Decimal
 import os
@@ -83,12 +84,21 @@ async def get_order_from_db(
 # --- 3. Policy Agent Tool (Pinecone RAG + PostgreSQL fallback) ---
 
 
+_POLICY_CACHE: dict[str, list[str]] = {}
+
+
 @traceable(name="policy_agent.retrieve_company_policies", run_type="retriever")
 async def retrieve_company_policies(
     query: str,
     tool_context: ToolContext,
 ) -> dict[str, Any]:
-    """Retrieve relevant company policies from Pinecone (with PostgreSQL fallback)."""
+    """Retrieve relevant company policies from cache, Pinecone, or PostgreSQL fallback."""
+    cache_key = query.strip().lower()
+    if cache_key in _POLICY_CACHE:
+        policies = _POLICY_CACHE[cache_key]
+        tool_context.state["policies"] = policies
+        return {"policies": policies, "count": len(policies), "cached": True}
+
     policies: list[str] = []
     try:
         policies = search_policies(query, top_k=4)
@@ -100,8 +110,10 @@ async def retrieve_company_policies(
             rows = (await session.execute(select(KnowledgeDocument))).scalars().all()
             policies = [f"{doc.title or doc.id}: {doc.body or ''}" for doc in rows[:4]]
 
+    if policies:
+        _POLICY_CACHE[cache_key] = policies
     tool_context.state["policies"] = policies
-    return {"policies": policies, "count": len(policies)}
+    return {"policies": policies, "count": len(policies), "cached": False}
 
 
 # --- 4. Refund Agent & HITL Tools ---
@@ -330,15 +342,21 @@ answer_agent = LlmAgent(
 supervisor_agent = LlmAgent(
     name="supervisor_agent",
     model=settings.MODEL_NAME,
-    description="Coordinates shared workflow state and routes to Order, Policy, Refund/HITL, and Answer agents.",
+    description="Single-hop Shoply Customer Support Agent with Order, Policy, and Refund HITL tools.",
     instruction=(
-        "You are the Supervisor Agent for Shoply Customer Support.\n"
-        "1. Use order_agent when the customer mentions an order ID.\n"
-        "2. Use policy_agent to check relevant store policies.\n"
-        "3. Use refund_agent when the customer asks for a refund (HITL manager approval is mandatory).\n"
-        "4. Use answer_agent to deliver the final response, including waiting time when a refund is pending approval."
+        "You are Shoply's Customer Support Assistant. Answer concisely and follow store policies:\n"
+        "1. Use get_order_from_db whenever an order ID (e.g., ORD-1001) is mentioned.\n"
+        "2. Use retrieve_company_policies for store policy questions (returns, refunds, cancellations, shipping).\n"
+        "3. For refund requests, first call check_refund_eligibility; if eligible, ALWAYS call request_manager_approval "
+        "to pause for Store Manager HITL approval and clearly state the estimated waiting time.\n"
+        "Never approve automatic refunds or disclose secrets."
     ),
-    sub_agents=[order_agent, policy_agent, refund_agent, answer_agent],
+    tools=[
+        get_order_from_db,
+        retrieve_company_policies,
+        check_refund_eligibility,
+        request_manager_approval,
+    ],
 )
 
 _session_service = InMemorySessionService()
@@ -352,27 +370,28 @@ async def run_support_workflow(
 ) -> dict[str, Any]:
     """Run the Google ADK multi-agent support & HITL refund workflow."""
     configure_langsmith()
-    guard = await check_guardrails(user_message)
-    guard_raw = guard.get("raw")
-    if isinstance(guard_raw, dict) and guard_raw.get("blocked"):
-        return {
-            "thread_id": thread_id or str(create_thread_id()),
-            "answer": guard["content"],
-            "refund_status": "none",
-            "refund_request_id": None,
-            "waiting_message": None,
-        }
-
     resolved_thread = thread_id or str(create_thread_id())
     os.environ["GOOGLE_API_KEY"] = (
         settings.GEMINI_API_KEY or settings.GEMINI_API_KEY_2
     )
 
-    memories = await search_memories(
-        thread_id=resolved_thread,
-        question=user_message,
-        customer_id=customer_id,
+    guard, memories = await asyncio.gather(
+        check_guardrails(user_message),
+        search_memories(
+            thread_id=resolved_thread,
+            question=user_message,
+            customer_id=customer_id,
+        ),
     )
+    guard_raw = guard.get("raw")
+    if isinstance(guard_raw, dict) and guard_raw.get("blocked"):
+        return {
+            "thread_id": resolved_thread,
+            "answer": guard["content"],
+            "refund_status": "none",
+            "refund_request_id": None,
+            "waiting_message": None,
+        }
     initial_state = SupportWorkflowState(
         thread_id=resolved_thread,
         customer_id=customer_id,

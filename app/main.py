@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import routers
 from app.config import app_settings
 from app.core.exceptions import add_exception_handlers
+from app.Customer_support_assistant.main.services.guardrails import get_rails
 from app.database.session import create_db_tables
 
 
@@ -15,6 +16,10 @@ from app.database.session import create_db_tables
 @asynccontextmanager
 async def lifespan(app:FastAPI):
     await create_db_tables()
+    try:
+        get_rails()
+    except Exception:
+        pass
     yield
 
 openapi_tags = [
