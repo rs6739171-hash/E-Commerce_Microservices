@@ -3,16 +3,18 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 from decimal import Decimal
+from functools import lru_cache
 import os
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from google.adk.agents import LlmAgent
 from google.adk.runners import Runner
-from google.adk.sessions import InMemorySessionService
+from google.adk.sessions import DatabaseSessionService
 from google.adk.tools import ToolContext
 from google.genai import types
 from pydantic import BaseModel, Field
+from sqlalchemy import text
 from sqlmodel import col, select
 
 from app.Customer_support_assistant.main.config import settings
@@ -27,7 +29,7 @@ from app.Customer_support_assistant.main.services.tracing import (
     traceable,
 )
 from app.database.models import KnowledgeDocument, Order, RefundRequest, SupportEvent
-from app.database.session import async_session
+from app.database.session import async_session, engine
 
 APP_NAME = "shoply_customer_support"
 ESTIMATED_WAIT_TIME = "15–30 minutes (up to 24 hours for orders over $200)"
@@ -359,7 +361,25 @@ supervisor_agent = LlmAgent(
     ],
 )
 
-_session_service = InMemorySessionService()
+_adk_schema_ready = False
+
+
+@lru_cache(maxsize=1)
+def get_session_service() -> DatabaseSessionService:
+    """Return a PostgreSQL-backed ADK session service in the dedicated 'adk' schema."""
+    return DatabaseSessionService(
+        db_url=settings.POSTGRES_URL,
+        connect_args={"server_settings": {"search_path": "adk"}},
+    )
+
+
+async def _ensure_adk_schema() -> None:
+    global _adk_schema_ready
+    if _adk_schema_ready:
+        return
+    async with engine.begin() as conn:
+        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS adk"))
+    _adk_schema_ready = True
 
 
 @traceable(name="shoply.run_support_workflow", run_type="chain")
@@ -399,13 +419,15 @@ async def run_support_workflow(
     ).model_dump()
     initial_state["customer_memories"] = memories
 
-    session = await _session_service.get_session(
+    await _ensure_adk_schema()
+    session_service = get_session_service()
+    session = await session_service.get_session(
         app_name=APP_NAME,
         user_id=customer_id,
         session_id=resolved_thread,
     )
     if session is None:
-        await _session_service.create_session(
+        await session_service.create_session(
             app_name=APP_NAME,
             user_id=customer_id,
             session_id=resolved_thread,
@@ -415,7 +437,7 @@ async def run_support_workflow(
     runner = Runner(
         agent=supervisor_agent,
         app_name=APP_NAME,
-        session_service=_session_service,
+        session_service=session_service,
     )
     content = types.Content(
         role="user",
@@ -433,7 +455,7 @@ async def run_support_workflow(
                 part.text or "" for part in event.content.parts
             ).strip()
 
-    updated_session = await _session_service.get_session(
+    updated_session = await session_service.get_session(
         app_name=APP_NAME,
         user_id=customer_id,
         session_id=resolved_thread,
