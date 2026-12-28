@@ -80,6 +80,29 @@ sequenceDiagram
     Order-->>Manager: RefundRequest updated & Order.refunded=true
 ```
 
+### 3. AWS Deployment & CI/CD Architecture (`ap-south-1`)
+
+```mermaid
+flowchart LR
+    GH["GitHub Actions (ci -> build-and-push -> deploy)"] -->|Push images| ECR["Amazon ECR (shoply-frontend, shoply-backend)"]
+    GH -->|SSH + Jump Host| PubEC2
+
+    subgraph VPC["AWS VPC (vpc-06a50bf08238b2546 - 10.0.0.0/16)"]
+        subgraph Pub["Public Subnet (subnet-07408813ed5ea5fba)"]
+            PubEC2["Frontend EC2 + EIP (13.207.90.77)<br/>Nginx (:80) -> /api/* & /ws/*"]
+            NAT["NAT Gateway + EIP"]
+        end
+        subgraph Priv["Private Subnet (subnet-0959b4e11c03e158b - 10.0.10.0/24)"]
+            PrivEC2["Backend EC2 (10.0.10.53)<br/>FastAPI (:8000)"]
+        end
+    end
+
+    PubEC2 -->|Proxy :8000| PrivEC2
+    PrivEC2 -->|Outbound via NAT| Ext["Supabase, Gemini, Pinecone, LangSmith, SMTP"]
+    ECR -->|Pull images| PubEC2
+    ECR -->|Pull via NAT| PrivEC2
+```
+
 ---
 
 ## Tech Stack
@@ -97,9 +120,16 @@ sequenceDiagram
 
 ```text
 ├── alembic.ini
+├── Dockerfile                    # Backend FastAPI container
+├── .dockerignore
 ├── pyproject.toml
 ├── requirements.txt              # Exported lockfile dependencies (uv export)
+├── .github/workflows/
+│   └── deploy.yml                # CI/CD: ty check, Vite build, ECR push, EC2 deploy
+├── deployment/infra/             # Terraform AWS infra (ECR, VPC subnet, NAT GW, EC2, EIP)
 ├── frontend/                     # Editorial Commerce React + TypeScript + Vite UI
+│   ├── Dockerfile                # Multi-stage Node + Nginx reverse proxy container
+│   ├── nginx.conf.template       # Proxies /api/* and /ws/* to private backend EC2
 │   ├── index.html
 │   └── src/
 │       ├── api/client.ts
@@ -256,6 +286,21 @@ cd frontend; npm install
    npm run dev
    ```
    - UI: `http://localhost:5173`
+
+## Deployed AWS URLs & Terraform
+
+- **Frontend UI:** `http://13.207.90.77`
+- **Backend API (via Nginx Reverse Proxy):** `http://13.207.90.77/api`
+- **Swagger UI:** `http://13.207.90.77/api/docs`
+- **ReDoc:** `http://13.207.90.77/api/redoc`
+
+Terraform (`deployment/infra/`):
+```powershell
+cd deployment\infra
+terraform init
+terraform plan
+terraform apply
+```
 
 ## Testing & Verification
 
