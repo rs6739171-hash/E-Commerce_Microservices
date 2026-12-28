@@ -1,88 +1,156 @@
 # E-Commerce Microservices (Shoply)
 
-An asynchronous e-commerce platform built with **FastAPI**, **SQLModel / SQLAlchemy (AsyncIO)**, **PostgreSQL (`asyncpg`)**, **Redis**, **Celery**, **WebSockets**, **Alembic**, **FastAPI-Mail**, and a **React + TypeScript + Vite** frontend, managed with **uv** and type-checked with **ty**.
+An asynchronous e-commerce and AI customer support platform built with **FastAPI**, **SQLModel / SQLAlchemy (AsyncIO)**, **PostgreSQL (Supabase / `asyncpg`)**, **Redis**, **Celery**, **WebSockets**, **Alembic**, **Google ADK**, **NeMo Guardrails**, **Pinecone**, **LangSmith**, and an **Editorial Commerce** **React + TypeScript + Vite + Tailwind CSS** frontend.
+
+---
+
+## Visual Architecture
+
+### 1. System & Microservices Architecture
+
+```mermaid
+flowchart TB
+    subgraph Client["Frontend (React 19 + TypeScript + Vite + Tailwind v4)"]
+        UI["Storefront, Catalog, Cart Drawer, Checkout & Orders"]
+        Portals["Seller, Delivery Partner & Admin Consoles"]
+        Chat["Ask Support Drawer (AI Chat)"]
+    end
+
+    subgraph API["FastAPI Gateway (app/main.py)"]
+        MW["CORSMiddleware + X-Process-Time + AppException Handler"]
+        Routes["Products, Tags, Reviews, Seller, Partner, Admin, Assistant & WS"]
+    end
+
+    subgraph Async["Async Workers & Real-Time"]
+        Redis["Redis (DB 0: JWT Blacklist | DB 9: Celery Broker)"]
+        Celery["Celery Worker (WSL) + FastMail Jinja2 Templates"]
+        WS["WebSocket Manager (/ws/products/{id}, /ws/admin)"]
+    end
+
+    subgraph Data["Data & Vector Stores"]
+        PG["PostgreSQL / Supabase (Products, Users, Orders, RefundRequests, CustomerMemory)"]
+        Pinecone["Pinecone Vector DB (Company Policies RAG)"]
+    end
+
+    subgraph AI["AI Customer Support (Google ADK + Guardrails + Tracing)"]
+        Rails["NeMo Guardrails (rails.co, config.yml, 500-word limit)"]
+        ADK["Google ADK Supervisor + Order / Policy / Refund HITL / Answer Agents"]
+        Trace["LangSmith Tracing + Gemini Primary/Fallback Keys"]
+    end
+
+    UI -->|REST + Google OAuth| MW
+    Portals -->|REST + JWT| MW
+    Chat -->|POST /assistant/chat| MW
+    UI -.->|Live Updates| WS
+    Portals -.->|Live Refresh| WS
+
+    MW --> Routes
+    Routes --> PG
+    Routes --> Redis
+    Routes --> WS
+    Routes -->|send_email.delay| Redis --> Celery
+    Routes --> Rails --> ADK
+    ADK --> PG
+    ADK --> Pinecone
+    ADK --> Trace
+```
+
+### 2. AI Customer Support & HITL Refund Flow
+
+```mermaid
+sequenceDiagram
+    actor Customer
+    participant Guard as NeMo Guardrails
+    participant Sup as ADK Supervisor Agent
+    participant Order as Order Agent (PostgreSQL)
+    participant Policy as Policy Agent (Pinecone)
+    participant Refund as Refund & HITL Agent
+    actor Manager as Store Manager (Admin UI)
+
+    Customer->>Guard: Message (max 500 words)
+    Guard->>Sup: Safe customer query + Supabase thread UUID
+    Sup->>Order: get_order_from_db(order_id)
+    Order-->>Sup: Order status & amount
+    Sup->>Policy: retrieve_company_policies(query)
+    Policy-->>Sup: Grounded store policies
+    Sup->>Refund: check_refund_eligibility & request_manager_approval
+    Refund->>Order: Insert pending RefundRequest + SupportEvent
+    Refund-->>Customer: "Pending Store Manager approval (Est. 15-30 mins)"
+    Manager->>Order: POST /admin/refund-requests/{id}/decide (Approve/Reject)
+    Order-->>Manager: RefundRequest updated & Order.refunded=true
+```
+
+---
 
 ## Tech Stack
 
-- **Python**: `>=3.13`
-- **Package Manager**: `uv` (Windows `.venv-win` + WSL `~/.venvs/ecommerce` for Celery & local Redis)
-- **Web Framework**: `fastapi[standard]`, `jinja2`, WebSockets, custom `X-Process-Time` middleware, `CORSMiddleware`
-- **ORM & Database**: `sqlmodel`, `sqlalchemy[asyncio]`, `asyncpg` (PostgreSQL)
-- **Migrations**: `alembic` (async PostgreSQL configuration)
-- **Background Queue & Caching**: `celery>=5.7.0`, `asgiref`, `redis` (`redis.asyncio`)
-- **Authentication & Security**: `pyjwt`, `passlib[bcrypt]`, `bcrypt==4.0.1`, `itsdangerous` (salted timed tokens), OAuth2 Bearer JWT, Google Identity Services (`GOOGLE_CLIENT_ID`)
-- **Error Handling & Docs**: Centralized `AppException` handlers (`app/core/exceptions.py`), OpenAPI metadata & `openapi_tags`
-- **Email Notifications**: `fastapi-mail`, `aiosmtplib` (Celery-dispatched Jinja2 HTML emails)
-- **Frontend**: `React 19`, `TypeScript`, `Vite 6`, `lucide-react` (`frontend/`)
+- **Python**: `>=3.13` (managed with `uv`, exported in `requirements.txt`)
+- **Backend & Real-Time**: `fastapi[standard]`, `jinja2`, WebSockets, custom `X-Process-Time` middleware, `CORSMiddleware`, centralized `AppException` handlers
+- **Database & Migrations**: `sqlmodel`, `sqlalchemy[asyncio]`, `asyncpg`, `alembic` (PostgreSQL / Supabase)
+- **Background Queue & Caching**: `celery>=5.7.0`, `asgiref`, `redis` (`redis.asyncio`), `fastapi-mail`
+- **Auth & Security**: `pyjwt`, `passlib[bcrypt]`, `bcrypt==4.0.1`, `itsdangerous`, OAuth2 Bearer JWT, Google Identity Services (`GOOGLE_CLIENT_ID`)
+- **AI Support & Observability**: `google-adk`, `nemoguardrails`, `langchain`, `langchain-community`, `langchain-google-genai`, `pinecone`, `langsmith`
+- **Frontend**: `React 19`, `TypeScript`, `Vite 6`, `Tailwind CSS v4`, `framer-motion`, `sonner`, `lucide-react`
 - **Testing & Type Checking**: `pytest`, `httpx`, `ty==1.0.*`
-- **AI Customer Support Assistant (in progress)**: `langgraph`, `langchain-core`, `langchain-google-genai`, `pinecone`, `langsmith`, `psycopg`
 
 ## Project Structure
 
 ```text
 ├── alembic.ini
 ├── pyproject.toml
-├── requirements.txt
-├── docs/
-│   └── assistant_architecture.md
-├── frontend/                     # React + TypeScript + Vite UI
+├── requirements.txt              # Exported lockfile dependencies (uv export)
+├── frontend/                     # Editorial Commerce React + TypeScript + Vite UI
 │   ├── index.html
-│   ├── package.json
 │   └── src/
-│       ├── api/client.ts         # Typed REST & WebSocket base client
-│       ├── types/api.ts
+│       ├── api/client.ts
+│       ├── types/
 │       └── components/
-│           ├── TrackExplorer.tsx # Live WebSocket shipment tracking & tag browser
-│           ├── SellerPortal.tsx  # Seller auth, Google login, product & tag management
-│           ├── PartnerPortal.tsx # Partner auth, Google login, profile & status updates
-│           ├── AdminPortal.tsx   # Store manager console + live WebSocket refresh
+│           ├── ui/               # Button, Badge, Drawer, Modal, Accordion, Skeleton, ProductCard
+│           ├── Navbar.tsx
+│           ├── Footer.tsx
+│           ├── StorefrontCatalogView.tsx
+│           ├── ProductDetailModal.tsx
+│           ├── CommandSearchModal.tsx
+│           ├── CartDrawer.tsx
+│           ├── CheckoutView.tsx
+│           ├── OrdersAndTrackView.tsx
+│           ├── SupportChatDrawer.tsx
+│           ├── SellerPortal.tsx
+│           ├── PartnerPortal.tsx
+│           ├── AdminPortal.tsx   # Includes HITL Refund Approvals tab
 │           └── GoogleSignInButton.tsx
 └── app/
     ├── main.py                   # FastAPI app, OpenAPI metadata, CORS, middleware, lifespan
-    ├── config.py                 # Pydantic Settings (App, DB, Redis, JWT, Mail, Admin, Google)
-    ├── utils.py                  # JWT, salted itsdangerous tokens, Google ID token verification
+    ├── config.py                 # App, DB, Redis, JWT, Mail, Admin, Google OAuth settings
+    ├── utils.py                  # JWT, itsdangerous tokens, Google ID token verification
     ├── core/
     │   ├── exceptions.py         # Centralized AppException hierarchy & FastAPI handlers
     │   ├── security.py           # OAuth2PasswordBearer schemes (Seller, Partner, Admin)
     │   └── ws.py                 # WebSocket ConnectionManager
     ├── database/
-    │   ├── models.py             # Product, ProductEvent, Tag, ProductTag, Review, Seller, DeliveryPartner, Assistant tables
+    │   ├── models.py             # E-Commerce & Assistant SQLModel tables (incl. CustomerMemory)
     │   ├── session.py            # AsyncEngine, AsyncSession, create_db_tables
     │   └── redis.py              # Redis JTI blacklist helpers (DB 0)
-    ├── schema/
-    │   ├── admin.py              # AdminDashboardRead
-    │   ├── auth.py               # GoogleLoginRequest
-    │   ├── products.py           # ProductCreate, ProductRead, ProductUpdate, TagRead
-    │   ├── product_events.py     # ProductEventCreate, ProductEventRead
-    │   ├── review.py             # ReviewCreate, ReviewRead
-    │   ├── seller.py             # SellerCreate, SellerRead
-    │   ├── delivery_partner.py   # DeliveryPartnerCreate, DeliveryPartnerRead, DeliveryPartnerUpdate
-    │   └── assistant.py          # Assistant schemas
-    ├── services/
-    │   ├── base.py               # Generic BaseService & UserService (auth, email verify, reset, Google login)
-    │   ├── admin.py              # AdminService (store overview, products, sellers, partners, reviews)
-    │   ├── product.py            # ProductService (CRUD + tags)
-    │   ├── product_event.py      # ProductEventService (timeline, email notifications, WS broadcast)
-    │   ├── notification.py       # NotificationService (dispatches Celery email tasks)
-    │   ├── review.py             # ReviewService
-    │   ├── seller.py             # SellerService(UserService[Seller])
-    │   └── delivery_partner.py   # DeliveryPartnerService(UserService[DeliveryPartner])
+    ├── schema/                   # Pydantic request/response schemas
+    ├── services/                 # BaseService, UserService, Admin, Product, Event, Notification, Review
     ├── worker/
     │   └── tasks.py              # Celery app (Redis DB 9) & async_to_sync FastMail tasks
     ├── templates/                # Jinja2 HTML email, tracking, review, and password reset templates
     ├── api/
-    │   ├── dependencies.py       # Service, token, and role dependencies
-    │   ├── routers.py            # Aggregates product, seller, delivery_partner, admin, ws routers
-    │   └── router/
-    │       ├── product.py        # Product, timeline, tag, review & tracking endpoints
-    │       ├── seller.py         # Seller auth, verification, password reset & Google login
-    │       ├── delivery_partner.py # Delivery Partner auth, profile & Google login
-    │       ├── admin.py          # Store Admin login, dashboard & listings
-    │       └── ws.py             # WebSocket endpoints (/ws/products/{id}, /ws/admin)
+    │   ├── dependencies.py
+    │   ├── routers.py
+    │   └── router/               # product, seller, delivery_partner, admin, assistant, ws
     ├── migrations/               # Async Alembic environment & versions
     ├── tests/
     │   └── test_main.py          # End-to-end API tests with DB & Redis cleanup
     └── Customer_support_assistant/
+        ├── data/                 # orders.json & policies.json
+        ├── rails/                # config.yml & rails.co (Colang 1.0)
+        ├── main/
+        │   ├── config.py         # Gemini primary/fallback, Pinecone & LangSmith settings
+        │   ├── agents/workflow.py# Google ADK Supervisor + Order/Policy/Refund HITL/Answer agents
+        │   └── services/         # guardrails.py, llm.py, memory.py, tracing.py, facts.py
+        └── test.py
 ```
 
 ## Setup
@@ -97,7 +165,9 @@ uv sync --active
 .\.venv-win\Scripts\Activate.ps1
 ```
 
-On WSL Ubuntu (for Redis & Celery worker):
+*(Or install from `requirements.txt`: `pip install -r requirements.txt`)*
+
+On WSL Ubuntu (for local Redis & Celery worker):
 
 ```bash
 source ~/.venvs/ecommerce/bin/activate
@@ -136,6 +206,20 @@ ADMIN_EMAIL=<admin-email>
 ADMIN_PASSWORD=<admin-password>
 
 GOOGLE_CLIENT_ID=<google-oauth-web-client-id>
+
+GEMINI_API_KEY=<primary-gemini-key>
+GEMINI_API_KEY_2=<fallback-gemini-key>
+
+PINECONE_API_KEY=<pinecone-key>
+PINECONE_INDEX=<pinecone-index>
+PINECONE_CLOUD=aws
+PINECONE_REGION=us-east-1
+
+LANGSMITH_TRACING=true
+LANGSMITH_ENDPOINT=https://api.smith.langchain.com
+LANGSMITH_API_KEY=<langsmith-key>
+LANGSMITH_AGENT_ID=<agent-id>
+LANGSMITH_AGENT_ENVIRONMENT=development
 ```
 
 Frontend `frontend/.env`:
@@ -144,18 +228,11 @@ Frontend `frontend/.env`:
 VITE_GOOGLE_CLIENT_ID=<google-oauth-web-client-id>
 ```
 
-### 3. Database Migrations
+### 3. Database Migrations & Frontend Install
 
 ```powershell
 .\.venv-win\Scripts\alembic.exe upgrade head
-.\.venv-win\Scripts\alembic.exe check
-```
-
-### 4. Frontend Dependencies
-
-```powershell
-cd frontend
-npm install
+cd frontend; npm install
 ```
 
 ## Running the Application
@@ -166,9 +243,9 @@ npm install
    sudo service redis-server start
    celery -A app.worker.tasks worker --loglevel=info
    ```
-2. **FastAPI Backend (WSL or Windows):**
-   ```bash
-   fastapi dev app/main.py --host 0.0.0.0 --port 8000
+2. **FastAPI Backend (Windows PowerShell):**
+   ```powershell
+   .\.venv-win\Scripts\fastapi.exe dev app\main.py --host 0.0.0.0 --port 8000
    ```
    - API: `http://localhost:8000`
    - Swagger UI: `http://localhost:8000/docs`
@@ -180,41 +257,34 @@ npm install
    ```
    - UI: `http://localhost:5173`
 
-## Testing & Type Checking
+## Testing & Verification
 
 ```powershell
 .\.venv-win\Scripts\ty.exe check app/
+.\.venv-win\Scripts\pytest.exe app/tests/test_main.py -v
 cd frontend; npm run build
-```
-
-Run the full API test suite (in WSL, automatically cleans up all created DB & Redis test data):
-
-```bash
-~/.venvs/ecommerce/bin/pytest app/tests/test_main.py -v
 ```
 
 ## API Endpoints
 
 ### Products, Tags & Reviews
 - `GET /track?id={uuid}` — Render HTML order tracking page (`track.html`)
-- `GET /{id}` — Get a product by UUID (includes `timeline` and `tags`)
-- `GET /products/{id}/timeline` — Get sorted `ProductEvent` timeline
-- `POST /products` — Create a product, auto-assign a delivery partner, record `placed` event, and queue email *(Seller)*
-- `PATCH /products?id={uuid}` — Update status/location/description, record `ProductEvent`, queue email, and broadcast WebSocket event *(Delivery Partner)*
+- `GET /{id}` — Get product details, timeline, and tags
+- `GET /products/{id}/timeline` — Get chronological `ProductEvent` timeline
+- `POST /products` — Create product, auto-assign delivery partner, record `placed` event, queue email *(Seller)*
+- `PATCH /products?id={uuid}` — Update status/location/description, queue email, broadcast WebSocket event *(Delivery Partner)*
 - `DELETE /products/?id={uuid}` — Delete product and cascade events/reviews *(Seller)*
-- `GET /products/tag?tag_name=...` — List all products with a tag
-- `POST /products/tag?id={uuid}&tag_name=...` — Attach a tag to a product
-- `DELETE /products/tag?id={uuid}&tag_name=...` — Detach a tag from a product
+- `GET /products/tag`, `POST /products/tag`, `DELETE /products/tag` — List, attach, and detach product tags
 - `GET /review?token=...` & `POST /review?token=...` — Render and submit customer product review
 
-### Seller (`/seller`)
-- `POST /seller/signup`, `GET /seller/verify`, `POST /seller/login`, `POST /seller/google-login`, `GET /seller/dashboard`, `GET /seller/logout`, `GET /seller/forgot_password`, `GET /seller/reset_password_form`, `POST /seller/reset_password`
+### Seller (`/seller`) & Delivery Partner (`/partner`)
+- `POST /*/signup`, `GET /*/verify`, `POST /*/login`, `POST /*/google-login`, `GET /*/dashboard`, `GET /*/logout`, `GET /*/forgot_password`, `GET /*/reset_password_form`, `POST /*/reset_password`
+- `PATCH /partner/profile` — Update serviceable zip codes and max handling capacity
 
-### Delivery Partner (`/partner`)
-- `POST /partner/signup`, `GET /partner/verify`, `POST /partner/login`, `POST /partner/google-login`, `GET /partner/dashboard`, `PATCH /partner/profile`, `GET /partner/logout`, `GET /partner/forgot_password`, `GET /partner/reset_password_form`, `POST /partner/reset_password`
-
-### Admin (`/admin`)
+### Admin (`/admin`) & AI Assistant (`/assistant`)
 - `POST /admin/login`, `POST /admin/google-login`, `GET /admin/logout`, `GET /admin/dashboard`, `GET /admin/products`, `GET /admin/sellers`, `GET /admin/partners`, `GET /admin/reviews`
+- `GET /admin/refund-requests` & `POST /admin/refund-requests/{refund_request_id}/decide` — List and approve/reject Store Manager HITL refund requests
+- `POST /assistant/chat` — Guarded Google ADK customer support chat with LangSmith tracing and HITL waiting time
 
 ### WebSockets
 - `WS /ws/products/{product_id}` — Live product status & timeline updates
