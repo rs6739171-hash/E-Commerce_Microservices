@@ -64,3 +64,22 @@ class KnowledgeDocumentRead(BaseModel):
     title: str | None = None
     body: str | None = None
     created_at: datetime
+
+
+class AssistantChatRequest(BaseModel):
+    message: str
+    customer_id: str = "anonymous"
+    thread_id: str | None = None
+
+
+class AssistantChatResponse(BaseModel):
+    thread_id: str
+    answer: str
+    refund_status: str = "none"
+    refund_request_id: str | None = None
+    waiting_message: str | None = None
+
+
+class RefundDecisionRequest(BaseModel):
+    approved: bool
+    manager_note: str = ""

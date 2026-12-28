@@ -5,7 +5,7 @@ from sqlmodel import col, select
 
 from app.config import admin_settings
 from app.core.exceptions import InvalidCredentials
-from app.database.models import DeliveryPartner, Product, Review, Seller
+from app.database.models import DeliveryPartner, Product, RefundRequest, Review, Seller
 from app.schema.admin import AdminDashboardRead
 from app.utils import generate_acess_token, verify_google_id_token
 
@@ -86,5 +86,11 @@ class AdminService:
     async def get_all_reviews(self) -> list[Review]:
         result = await self.session.execute(
             select(Review).order_by(col(Review.created_at).desc())
+        )
+        return list(result.scalars().all())
+
+    async def get_all_refund_requests(self) -> list[RefundRequest]:
+        result = await self.session.execute(
+            select(RefundRequest).order_by(col(RefundRequest.created_at).desc())
         )
         return list(result.scalars().all())

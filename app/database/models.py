@@ -240,6 +240,29 @@ class MemoryFact(SQLModel, table=True):
     )
 
 
+class CustomerMemory(SQLModel, table=True):
+    __tablename__ = "customer_memories"
+    id: UUID = Field(
+        sa_column=Column(postgresql.UUID(as_uuid=True), primary_key=True, default=uuid4)
+    )
+    thread_id: UUID = Field(
+        sa_column=Column(
+            postgresql.UUID(as_uuid=True), nullable=False, index=True, default=uuid4
+        )
+    )
+    customer_id: str = Field(index=True)
+    key: str = Field(index=True)
+    value: str
+    created_at: datetime = Field(
+        sa_type=postgresql.TIMESTAMP(timezone=True),
+        default_factory=lambda: datetime.now(timezone.utc),
+    )
+    updated_at: datetime = Field(
+        sa_type=postgresql.TIMESTAMP(timezone=True),
+        default_factory=lambda: datetime.now(timezone.utc),
+    )
+
+
 class KnowledgeDocument(SQLModel, table=True):
     __tablename__ = "knowledge_documents"
     id: str = Field(primary_key=True)

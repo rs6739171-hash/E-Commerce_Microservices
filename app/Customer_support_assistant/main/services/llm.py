@@ -4,6 +4,10 @@ from langchain_core.runnables import Runnable
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from app.Customer_support_assistant.main.config import settings
+from app.Customer_support_assistant.main.services.tracing import (
+    configure_langsmith,
+    traceable,
+)
 
 
 @lru_cache(maxsize=1)
@@ -29,7 +33,9 @@ def chatmodels_with_fallback() -> Runnable:
     return chatmodels().with_fallbacks([fallback_chatmodels()])
 
 
+@traceable(name="llm.respond", run_type="llm")
 def respond(system: str, question: str) -> str:
+    configure_langsmith()
     output = chatmodels_with_fallback().invoke(
         [SystemMessage(content=system), HumanMessage(content=question)]
     )

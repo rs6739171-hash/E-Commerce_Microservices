@@ -1,11 +1,15 @@
 from typing import Annotated, Any
+from uuid import UUID
 from fastapi import APIRouter, Depends
 from fastapi.security import OAuth2PasswordRequestForm
 
+from app.Customer_support_assistant.main.agents.workflow import resolve_manager_decision
 from app.api.dependencies import AdminDep, AdminServiceDep
-from app.database.models import DeliveryPartner, Product, Review, Seller
+from app.core.exceptions import EntityNotFound
+from app.database.models import DeliveryPartner, Product, RefundRequest, Review, Seller
 from app.database.redis import add_jti_to_blacklist
 from app.schema.admin import AdminDashboardRead
+from app.schema.assistant import RefundDecisionRequest, RefundRequestRead
 from app.schema.auth import GoogleLoginRequest
 from app.schema.delivery_partner import DeliveryPartnerRead
 from app.schema.products import ProductRead
@@ -125,3 +129,38 @@ async def get_all_reviews(
     service: AdminServiceDep,
 ) -> list[Review]:
     return await service.get_all_reviews()
+
+
+@router.get(
+    "/refund-requests",
+    response_model=list[RefundRequestRead],
+    summary="List HITL refund requests",
+    description="View all pending and resolved refund requests awaiting Store Manager HITL decision.",
+    responses={401: {"description": "Invalid access token"}},
+)
+async def get_all_refund_requests(
+    _admin: AdminDep,
+    service: AdminServiceDep,
+) -> list[RefundRequest]:
+    return await service.get_all_refund_requests()
+
+
+@router.post(
+    "/refund-requests/{refund_request_id}/decide",
+    summary="Approve or reject a HITL refund request",
+    description="Record Store Manager HITL decision for a pending refund request and mark the order refunded if approved.",
+    responses={401: {"description": "Invalid access token"}, 404: {"description": "Refund request not found"}},
+)
+async def decide_refund_request(
+    refund_request_id: UUID,
+    body: RefundDecisionRequest,
+    _admin: AdminDep,
+) -> dict[str, Any]:
+    res = await resolve_manager_decision(
+        refund_request_id=refund_request_id,
+        approved=body.approved,
+        manager_note=body.manager_note,
+    )
+    if not res.get("found"):
+        raise EntityNotFound("Refund request not found")
+    return res

@@ -1,5 +1,6 @@
 import type {
   AdminDashboard,
+  AssistantChatResponse,
   DeliveryPartner,
   DeliveryPartnerCreate,
   DeliveryPartnerUpdate,
@@ -7,6 +8,7 @@ import type {
   ProductCreate,
   ProductEvent,
   ProductUpdate,
+  RefundRequest,
   Review,
   Seller,
   SellerCreate,
@@ -185,4 +187,35 @@ export const api = {
     request<DeliveryPartner[]>("/admin/partners", { token }),
   adminReviews: (token: string) =>
     request<Review[]>("/admin/reviews", { token }),
+  adminRefundRequests: (token: string) =>
+    request<RefundRequest[]>("/admin/refund-requests", { token }),
+  adminDecideRefund: (
+    token: string,
+    refundRequestId: string,
+    approved: boolean,
+    managerNote = ""
+  ) =>
+    request<{ decision: string; order_id: string }>(
+      `/admin/refund-requests/${encodeURIComponent(refundRequestId)}/decide`,
+      {
+        method: "POST",
+        token,
+        body: JSON.stringify({ approved, manager_note: managerNote }),
+      }
+    ),
+
+  // AI Customer Support Assistant
+  assistantChat: (
+    message: string,
+    threadId?: string | null,
+    customerId = "storefront-user"
+  ) =>
+    request<AssistantChatResponse>("/assistant/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        message,
+        thread_id: threadId ?? null,
+        customer_id: customerId,
+      }),
+    }),
 };

@@ -6,6 +6,10 @@ from typing import Any
 from nemoguardrails import LLMRails, RailsConfig
 
 from app.Customer_support_assistant.main.config import settings
+from app.Customer_support_assistant.main.services.tracing import (
+    configure_langsmith,
+    traceable,
+)
 
 RAILS_DIR = Path(__file__).resolve().parents[2] / "rails"
 MAX_USER_WORDS = 500
@@ -33,11 +37,13 @@ def get_fallback_rails() -> LLMRails:
     return LLMRails(config=config)
 
 
+@traceable(name="guardrails.check_guardrails", run_type="chain")
 async def check_guardrails(
     user_message: str,
     history: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Run input/output NeMo Guardrails with fallback to GEMINI_API_KEY_2 on failure."""
+    configure_langsmith()
     if len(user_message.split()) > MAX_USER_WORDS:
         return {
             "content": (

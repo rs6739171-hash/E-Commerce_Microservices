@@ -32,7 +32,11 @@ openapi_tags = [
     },
     {
         "name": "Admin",
-        "description": "Store manager endpoints to view all products, sellers, delivery partners, and reviews.",
+        "description": "Store manager endpoints to view all products, sellers, delivery partners, reviews, and HITL refund approvals.",
+    },
+    {
+        "name": "Assistant",
+        "description": "AI Customer Support Assistant powered by Google ADK, NeMo Guardrails, Pinecone, and LangSmith.",
     },
     {
         "name": "WebSockets",

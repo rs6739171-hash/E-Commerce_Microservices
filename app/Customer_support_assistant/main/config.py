@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     LANGSMITH_API_KEY: str
     LANGSMITH_AGENT_ID: str
     LANGSMITH_AGENT_ENVIRONMENT: str
+    LANGSMITH_PROJECT: str = "shoply-customer-support"
 
     @property
     def POSTGRES_URL(self) -> str:

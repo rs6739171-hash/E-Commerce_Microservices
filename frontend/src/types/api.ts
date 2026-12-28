@@ -137,3 +137,21 @@ export interface TokenResponse {
   access_token: string;
   type: string;
 }
+
+export interface AssistantChatResponse {
+  thread_id: string;
+  answer: string;
+  refund_status: string;
+  refund_request_id: string | null;
+  waiting_message: string | null;
+}
+
+export interface RefundRequest {
+  id: string;
+  thread_id: string;
+  order_id: string;
+  decision: string;
+  amount: string;
+  created_at: string;
+  decided_at: string | null;
+}

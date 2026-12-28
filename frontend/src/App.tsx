@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { MessageCircle } from "lucide-react";
 import { Toaster, toast } from "sonner";
 import { api } from "./api/client";
 import { AdminPortal } from "./components/AdminPortal";
@@ -12,6 +13,7 @@ import { PartnerPortal } from "./components/PartnerPortal";
 import { ProductDetailModal } from "./components/ProductDetailModal";
 import { SellerPortal } from "./components/SellerPortal";
 import { StorefrontCatalogView } from "./components/StorefrontCatalogView";
+import { SupportChatDrawer } from "./components/SupportChatDrawer";
 import { ALL_TAGS, type Product } from "./types/api";
 import type { CartItem, LocalOrder } from "./types/store";
 
@@ -23,6 +25,7 @@ export function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
 
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -250,6 +253,19 @@ export function App() {
       />
 
       <Footer onNavigate={setView} />
+
+      <button
+        type="button"
+        onClick={() => setSupportOpen(true)}
+        className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full bg-[#2F4F4F] px-4 py-3 text-sm font-medium text-white border border-[#1F3636] hover:bg-[#1F3636] cursor-pointer"
+      >
+        <MessageCircle size={16} /> Ask Support
+      </button>
+
+      <SupportChatDrawer
+        open={supportOpen}
+        onClose={() => setSupportOpen(false)}
+      />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import type {
   AdminDashboard,
   DeliveryPartner,
   Product,
+  RefundRequest,
   Review,
   Seller,
 } from "../types/api";
@@ -19,7 +20,7 @@ interface Props {
   onNotify: (type: "success" | "error", msg: string) => void;
 }
 
-type AdminTab = "products" | "sellers" | "partners" | "reviews";
+type AdminTab = "products" | "sellers" | "partners" | "reviews" | "refunds";
 
 const inputCls =
   "mt-1.5 w-full rounded-xl border border-[#E5E7EB] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#111827] focus:border-[#2F4F4F] focus:outline-none";
@@ -35,23 +36,26 @@ export function AdminPortal({ token, onTokenChange, onNotify }: Props) {
   const [sellers, setSellers] = useState<Seller[]>([]);
   const [partners, setPartners] = useState<DeliveryPartner[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [refunds, setRefunds] = useState<RefundRequest[]>([]);
 
   const loadAll = useCallback(
     async (activeToken: string) => {
       setBusy(true);
       try {
-        const [dash, prods, sell, part, revs] = await Promise.all([
+        const [dash, prods, sell, part, revs, reqs] = await Promise.all([
           api.adminDashboard(activeToken),
           api.adminProducts(activeToken),
           api.adminSellers(activeToken),
           api.adminPartners(activeToken),
           api.adminReviews(activeToken),
+          api.adminRefundRequests(activeToken),
         ]);
         setDashboard(dash);
         setProducts(prods);
         setSellers(sell);
         setPartners(part);
         setReviews(revs);
+        setRefunds(reqs);
       } catch (err) {
         onNotify(
           "error",
@@ -91,6 +95,17 @@ export function AdminPortal({ token, onTokenChange, onNotify }: Props) {
       onNotify("error", err instanceof Error ? err.message : "Admin login failed");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleDecideRefund(id: string, approved: boolean) {
+    if (!token) return;
+    try {
+      const res = await api.adminDecideRefund(token, id, approved);
+      onNotify("success", `Refund for ${res.order_id} ${res.decision}`);
+      void loadAll(token);
+    } catch (err) {
+      onNotify("error", err instanceof Error ? err.message : "Action failed");
     }
   }
 
@@ -213,8 +228,8 @@ export function AdminPortal({ token, onTokenChange, onNotify }: Props) {
       </div>
 
       <div className="rounded-xl border border-[#E5E7EB] bg-white p-6">
-        <div className="mb-5 inline-flex rounded-full border border-[#E5E7EB] bg-[#FAF9F6] p-1 text-xs">
-          {(["products", "sellers", "partners", "reviews"] as AdminTab[]).map(
+        <div className="mb-5 inline-flex flex-wrap rounded-full border border-[#E5E7EB] bg-[#FAF9F6] p-1 text-xs">
+          {(["products", "sellers", "partners", "reviews", "refunds"] as AdminTab[]).map(
             (t) => (
               <button
                 key={t}
@@ -343,6 +358,66 @@ export function AdminPortal({ token, onTokenChange, onNotify }: Props) {
                     <td className="py-3 pr-4">{r.comments ?? "—"}</td>
                     <td className="py-3 text-xs text-[#6B7280]">
                       {new Date(r.created_at).toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {tab === "refunds" && (
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#E5E7EB] text-xs uppercase text-[#6B7280]">
+                  <th className="py-3 pr-4">Order ID</th>
+                  <th className="py-3 pr-4">Amount</th>
+                  <th className="py-3 pr-4">Decision</th>
+                  <th className="py-3 pr-4">Requested</th>
+                  <th className="py-3">HITL Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5E7EB]">
+                {refunds.map((req) => (
+                  <tr key={req.id}>
+                    <td className="py-3 pr-4 font-mono text-xs font-semibold text-[#111827]">
+                      {req.order_id}
+                    </td>
+                    <td className="tabular-nums py-3 pr-4 font-medium">
+                      ${Number(req.amount).toFixed(2)}
+                    </td>
+                    <td className="py-3 pr-4">
+                      <Badge tone={statusTone(req.decision)}>
+                        {req.decision}
+                      </Badge>
+                    </td>
+                    <td className="py-3 pr-4 text-xs text-[#6B7280]">
+                      {new Date(req.created_at).toLocaleString()}
+                    </td>
+                    <td className="py-3">
+                      {req.decision === "pending" ? (
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            onClick={() => void handleDecideRefund(req.id, true)}
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() => void handleDecideRefund(req.id, false)}
+                          >
+                            Reject
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-[#6B7280]">
+                          Decided{" "}
+                          {req.decided_at
+                            ? new Date(req.decided_at).toLocaleDateString()
+                            : ""}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}

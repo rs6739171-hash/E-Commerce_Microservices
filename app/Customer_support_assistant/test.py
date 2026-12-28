@@ -1,10 +1,16 @@
+import asyncio
 import time
+
+from sqlalchemy import delete
+from sqlmodel import col
 
 from app.Customer_support_assistant.main import db
 from app.Customer_support_assistant.main.services import memory
+from app.database.models import CustomerMemory
+from app.database.session import async_session
 
 
-def run_memory_tests() -> None:
+async def run_memory_tests() -> None:
     # 1. Test Gemini embedding (1024 dims)
     vec = memory.embedding("Where is my e-commerce order?")
     print("Embedding dimension:", len(vec))
@@ -19,25 +25,31 @@ def run_memory_tests() -> None:
     seeded = memory.seed_policies(docs)
     print("Seeded policies:", seeded)
 
-    # 4. Upsert a test customer memory fact
-    memory.upsert_fact("test-thread-1", "preferred_contact", "email")
+    # 4. Upsert a test customer memory fact in Supabase with UUID thread_id
+    thread_id = memory.create_thread_id()
+    await memory.upsert_fact(
+        thread_id, "preferred_contact", "email", customer_id="test-customer"
+    )
 
-    # Wait briefly for Pinecone eventual consistency before querying
     time.sleep(2)
     policy_hits = memory.search_policies("What is the refund policy?", top_k=2)
     print("Policy search hits:", policy_hits)
     assert len(policy_hits) > 0, "Expected at least 1 policy search result"
 
-    memory_hits = memory.search_memories("test-thread-1", "how to contact customer?", top_k=2)
+    memory_hits = await memory.search_memories(
+        thread_id, "contact preferred", top_k=2, customer_id="test-customer"
+    )
     print("Memory search hits:", memory_hits)
     assert len(memory_hits) > 0, "Expected at least 1 memory search result"
 
-    # Clean up test memory vector from Pinecone
-    import hashlib
-    test_vec_id = hashlib.sha256(b"test-thread-1:preferred_contact").hexdigest()
-    idx.delete(ids=[test_vec_id], namespace="customer-memory")
+    # Clean up test memory row from Supabase
+    async with async_session() as session:
+        await session.execute(
+            delete(CustomerMemory).where(col(CustomerMemory.thread_id) == thread_id)
+        )
+        await session.commit()
     print("ALL_MEMORY_TESTS_PASSED")
 
 
 if __name__ == "__main__":
-    run_memory_tests()
+    asyncio.run(run_memory_tests())
