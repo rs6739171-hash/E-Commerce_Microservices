@@ -1,0 +1,153 @@
+name: CI/CD Deploy to AWS ECR & EC2
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  ci:
+    name: Type Check & Frontend Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install uv and run ty check
+        run: |
+          pip install uv
+          uv venv .venv-ci
+          uv pip install --python .venv-ci/bin/python -r requirements.txt
+          .venv-ci/bin/ty check app/
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+  build-and-push:
+    name: Build & Push Docker Images to ECR
+    needs: ci
+    runs-on: ubuntu-latest
+    outputs:
+      registry: ${{ steps.login-ecr.outputs.registry }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push backend image
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          docker build -t $ECR_REGISTRY/shoply-backend:latest .
+          docker push $ECR_REGISTRY/shoply-backend:latest
+
+      - name: Build and push frontend image
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          docker build \
+            --build-arg VITE_API_BASE_URL="${{ vars.VITE_API_BASE_URL }}" \
+            --build-arg VITE_GOOGLE_CLIENT_ID="${{ vars.VITE_GOOGLE_CLIENT_ID }}" \
+            -t $ECR_REGISTRY/shoply-frontend:latest ./frontend
+          docker push $ECR_REGISTRY/shoply-frontend:latest
+
+  deploy:
+    name: Deploy Containers to EC2
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy Frontend to Public EC2
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ vars.FRONTEND_EC2_IP }}
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            export AWS_ACCESS_KEY_ID="${{ secrets.AWS_ACCESS_KEY_ID }}"
+            export AWS_SECRET_ACCESS_KEY="${{ secrets.AWS_SECRET_ACCESS_KEY }}"
+            export AWS_DEFAULT_REGION="${{ vars.AWS_REGION }}"
+            REGISTRY="${{ needs.build-and-push.outputs.registry }}"
+            aws ecr get-login-password --region "${{ vars.AWS_REGION }}" | docker login --username AWS --password-stdin "$REGISTRY"
+            docker pull "$REGISTRY/shoply-frontend:latest"
+            docker stop shoply-frontend || true
+            docker rm shoply-frontend || true
+            docker run -d --name shoply-frontend --restart unless-stopped -p 80:80 "$REGISTRY/shoply-frontend:latest"
+
+      - name: Deploy Backend to Private EC2
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ vars.BACKEND_EC2_IP }}
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_KEY }}
+          proxy_host: ${{ vars.FRONTEND_EC2_IP }}
+          proxy_username: ec2-user
+          proxy_key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            export AWS_ACCESS_KEY_ID="${{ secrets.AWS_ACCESS_KEY_ID }}"
+            export AWS_SECRET_ACCESS_KEY="${{ secrets.AWS_SECRET_ACCESS_KEY }}"
+            export AWS_DEFAULT_REGION="${{ vars.AWS_REGION }}"
+            REGISTRY="${{ needs.build-and-push.outputs.registry }}"
+            cat <<'EOF' > /home/ec2-user/.env.prod
+            DATABASE_URL=${{ secrets.DATABASE_URL }}
+            DB_HOST=${{ vars.DB_HOST }}
+            DB_PORT=${{ vars.DB_PORT }}
+            DB_NAME=${{ vars.DB_NAME }}
+            DB_USER=${{ vars.DB_USER }}
+            DB_PASSWORD=${{ secrets.DB_PASSWORD }}
+            REDIS_URL=${{ secrets.REDIS_URL }}
+            REDIS_HOST=${{ vars.REDIS_HOST }}
+            REDIS_PORT=${{ vars.REDIS_PORT }}
+            JWT_SECRET=${{ secrets.JWT_SECRET }}
+            JWT_ALGORITHM=${{ vars.JWT_ALGORITHM }}
+            PINOCONE_API_KEY=${{ secrets.PINOCONE_API_KEY }}
+            PINOCONE_INDEX=${{ vars.PINOCONE_INDEX }}
+            PINECONE_CLOUD=${{ vars.PINECONE_CLOUD }}
+            PINECONE_REGION=${{ vars.PINECONE_REGION }}
+            GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
+            GEMINI_API_KEY_2=${{ secrets.GEMINI_API_KEY_2 }}
+            LANGSMITH_TRACING=${{ vars.LANGSMITH_TRACING }}
+            LANGSMITH_ENDPOINT=${{ vars.LANGSMITH_ENDPOINT }}
+            LANGSMITH_API_KEY=${{ secrets.LANGSMITH_API_KEY }}
+            LANGSMITH_AGENT_ID=${{ vars.LANGSMITH_AGENT_ID }}
+            LANGSMITH_AGENT_ENVIRONMENT=${{ vars.LANGSMITH_AGENT_ENVIRONMENT }}
+            MAIL_USERNAME=${{ vars.MAIL_USERNAME }}
+            MAIL_PASSWORD=${{ secrets.MAIL_PASSWORD }}
+            MAIL_FROM=${{ vars.MAIL_FROM }}
+            MAIL_FROM_NAME=${{ vars.MAIL_FROM_NAME }}
+            MAIL_SERVER=${{ vars.MAIL_SERVER }}
+            MAIL_PORT=${{ vars.MAIL_PORT }}
+            ADMIN_NAME=${{ vars.ADMIN_NAME }}
+            ADMIN_EMAIL=${{ vars.ADMIN_EMAIL }}
+            ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}
+            GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}
+            EOF
+            aws ecr get-login-password --region "${{ vars.AWS_REGION }}" | docker login --username AWS --password-stdin "$REGISTRY"
+            docker pull "$REGISTRY/shoply-backend:latest"
+            docker stop shoply-backend || true
+            docker rm shoply-backend || true
+            docker run -d --name shoply-backend --restart unless-stopped --env-file /home/ec2-user/.env.prod -p 8000:8000 "$REGISTRY/shoply-backend:latest"

@@ -247,3 +247,10 @@ Desktop.ini
 logs/
 *.db
 docker-compose.override.yml
+
+# Terraform & Keys
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.pem
