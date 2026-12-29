@@ -38,6 +38,24 @@ class ProductRead(BaseProduct):
 class ProductCreate(BaseProduct):
     pass
 
+from typing import Literal
+
+
+class ProductIssueReport(BaseModel):
+    issue_type: Literal["damaged", "failed_attempt", "return_to_origin"] = Field(
+        description="Type of delivery exception reported by the assigned delivery partner"
+    )
+    location: int | None = Field(
+        default=None, description="Zip code where the exception occurred", examples=[11003]
+    )
+    description: str = Field(
+        min_length=3,
+        max_length=500,
+        description="Details of the delivery issue",
+        examples=["Outer box arrived crushed at sorting hub"],
+    )
+
+
 class ProductUpdate(BaseModel):
     status: ProductStatus | None = Field(default=None, description="Updated shipment status", examples=[ProductStatus.in_transit])
     location: int | None = Field(default=None, description="Zip code where the event occurred", examples=[11003])

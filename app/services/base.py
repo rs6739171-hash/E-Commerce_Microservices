@@ -3,12 +3,14 @@ from typing import Any
 from uuid import UUID, uuid4
 from passlib.context import CryptContext
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import SQLModel, col, select
 
 from app.config import _app_settings
 from app.core.exceptions import (
     BadRequestError,
+    ConflictError,
     EmailNotVerified,
     InvalidCredentials,
     UserNotFound,
@@ -59,15 +61,29 @@ class UserService[UserT: User](BaseService[UserT]):
         session: AsyncSession,
         verify_path: str = "/seller/verify",
         reset_path: str = "/seller/reset_password_form",
+        role: str = "user",
     ) -> None:
         super().__init__(model, session)
         self.notification_service = NotificationService()
         self.verify_path = verify_path
         self.reset_path = reset_path
+        self.role = role
 
     async def _add_user(self, credentials: BaseModel, password: str) -> UserT:
+        data = credentials.model_dump(exclude={"password"})
+        normalized_email = str(data.get("email", "")).strip().lower()
+        data["email"] = normalized_email
+        existing = await self.session.scalar(
+            select(self.model).where(
+                func.lower(col(self.model.email)) == normalized_email
+            )
+        )
+        if existing is not None:
+            raise ConflictError(
+                f"An account with email {normalized_email} already exists"
+            )
         user = self.model(
-            **credentials.model_dump(exclude={"password"}),
+            **data,
             password_hash=pwd_context.hash(password),
         )
         saved_user = await self._add(user)
@@ -99,8 +115,11 @@ class UserService[UserT: User](BaseService[UserT]):
         return await self._add(user)
 
     async def send_password_reset_link(self, email: str) -> None:
+        normalized_email = email.strip().lower()
         result = await self.session.execute(
-            select(self.model).where(col(self.model.email) == email)
+            select(self.model).where(
+                func.lower(col(self.model.email)) == normalized_email
+            )
         )
         user = result.scalar()
         if user is None:
@@ -135,8 +154,11 @@ class UserService[UserT: User](BaseService[UserT]):
         return True
 
     async def login(self, email: str, password: str) -> str:
+        normalized_email = email.strip().lower()
         result = await self.session.execute(
-            select(self.model).where(col(self.model.email) == email)
+            select(self.model).where(
+                func.lower(col(self.model.email)) == normalized_email
+            )
         )
         user = result.scalar()
         if user is None or not pwd_context.verify(password, user.password_hash):
@@ -147,14 +169,19 @@ class UserService[UserT: User](BaseService[UserT]):
             {
                 "user": {
                     "id": str(getattr(user, "id")),
+                    "role": self.role,
+                    "email": user.email,
                 }
             }
         )
 
     async def login_with_google(self, id_token: str) -> str:
         info = await verify_google_id_token(id_token)
+        normalized_email = info["email"].strip().lower()
         result = await self.session.execute(
-            select(self.model).where(col(self.model.email) == info["email"])
+            select(self.model).where(
+                func.lower(col(self.model.email)) == normalized_email
+            )
         )
         user = result.scalar()
         if user is None:
@@ -164,7 +191,7 @@ class UserService[UserT: User](BaseService[UserT]):
                 extra["max_handling_capacity"] = 1
             user = self.model(
                 name=info["name"],
-                email=info["email"],
+                email=normalized_email,
                 password_hash=pwd_context.hash(uuid4().hex),
                 email_verified=True,
                 **extra,
@@ -177,6 +204,8 @@ class UserService[UserT: User](BaseService[UserT]):
             {
                 "user": {
                     "id": str(getattr(user, "id")),
+                    "role": self.role,
+                    "email": user.email,
                 }
             }
         )

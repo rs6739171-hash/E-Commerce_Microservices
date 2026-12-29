@@ -1,6 +1,7 @@
 from pathlib import Path
+from typing import Literal
 from uuid import UUID
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
@@ -14,7 +15,12 @@ from app.api.dependencies import (
 )
 from app.database.models import Product, TagName
 from app.schema.product_events import ProductEventRead
-from app.schema.products import ProductCreate, ProductRead, ProductUpdate
+from app.schema.products import (
+    ProductCreate,
+    ProductIssueReport,
+    ProductRead,
+    ProductUpdate,
+)
 
 router = APIRouter(tags=["Products"])
 templates = Jinja2Templates(
@@ -122,6 +128,35 @@ async def submit_review(
 
 
 @router.get(
+    "/products",
+    response_model=list[ProductRead],
+    summary="List products with filtering and pagination",
+    description="Return storefront products filtered by search query, tag, price range, stock availability, and sort order.",
+)
+async def list_products(
+    service: ProductDep,
+    search: str | None = Query(default=None, max_length=100),
+    tag: TagName | None = Query(default=None),
+    min_price: float | None = Query(default=None, ge=0),
+    max_price: float | None = Query(default=None, ge=0),
+    in_stock: bool = Query(default=False),
+    sort: Literal["newest", "price_asc", "price_desc"] = Query(default="newest"),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> list[Product]:
+    return await service.list_products(
+        search=search,
+        tag=tag,
+        min_price=min_price,
+        max_price=max_price,
+        in_stock=in_stock,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
     "/{id}",
     response_model=ProductRead,
     summary="Get product by ID",
@@ -165,6 +200,29 @@ async def patch_product(
     partner: DeliveryPartnerDep,
 ) -> Product:
     product = await service.update(id, body, partner)
+    if product is None:
+        raise ProductNotFound("Product with given ID not found")
+    return product
+
+
+@router.post(
+    "/products/{id}/report-issue",
+    response_model=ProductRead,
+    summary="Report a delivery exception",
+    description="Allow the assigned delivery partner to report a damaged package, failed delivery attempt, or return to origin (instead of raising a customer refund).",
+    responses={
+        401: {"description": "Invalid or missing partner token"},
+        403: {"description": "Not authorized for this product"},
+        404: {"description": "Product not found"},
+    },
+)
+async def report_delivery_issue(
+    id: UUID,
+    body: ProductIssueReport,
+    service: ProductDep,
+    partner: DeliveryPartnerDep,
+) -> Product:
+    product = await service.report_issue(id, body, partner)
     if product is None:
         raise ProductNotFound("Product with given ID not found")
     return product

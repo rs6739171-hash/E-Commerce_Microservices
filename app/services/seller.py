@@ -12,6 +12,7 @@ class SellerService(UserService[Seller]):
             session,
             verify_path="/seller/verify",
             reset_path="/seller/reset_password_form",
+            role="seller",
         )
 
     async def add(self, credentials: SellerCreate) -> Seller:

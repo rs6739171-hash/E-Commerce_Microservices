@@ -1,12 +1,13 @@
 from datetime import timedelta, datetime, timezone
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col, select
 
 from app.core.exceptions import ClientNotAuthorized, ProductNotFound
 
-from app.database.models import Product, Seller, ProductStatus, DeliveryPartner, Tag, TagName
-from app.schema.products import ProductCreate, ProductUpdate
+from app.database.models import Product, ProductTag, Seller, ProductStatus, DeliveryPartner, Tag, TagName
+from app.schema.products import ProductCreate, ProductIssueReport, ProductUpdate
 from app.services.base import BaseService
 from app.services.delivery_partner import DeliveryPartnerService
 from app.services.product_event import ProductEventService
@@ -22,6 +23,71 @@ class ProductService(BaseService[Product]):
 
     async def get(self, id: UUID) -> Product | None:
         return await super().get(id)
+
+    async def list_products(
+        self,
+        search: str | None = None,
+        tag: TagName | None = None,
+        min_price: float | None = None,
+        max_price: float | None = None,
+        in_stock: bool = False,
+        sort: Literal["newest", "price_asc", "price_desc"] = "newest",
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[Product]:
+        stmt = select(Product)
+        if tag is not None:
+            stmt = (
+                stmt.join(ProductTag, col(ProductTag.product_id) == col(Product.id))
+                .join(Tag, col(Tag.id) == col(ProductTag.tag_id))
+                .where(col(Tag.name) == tag)
+            )
+        if search:
+            stmt = stmt.where(col(Product.name).ilike(f"%{search.strip()}%"))
+        if min_price is not None:
+            stmt = stmt.where(col(Product.price) >= min_price)
+        if max_price is not None:
+            stmt = stmt.where(col(Product.price) <= max_price)
+        if in_stock:
+            stmt = stmt.where(col(Product.stock) > 0)
+
+        if sort == "price_asc":
+            stmt = stmt.order_by(col(Product.price).asc())
+        elif sort == "price_desc":
+            stmt = stmt.order_by(col(Product.price).desc())
+        else:
+            stmt = stmt.order_by(col(Product.created_at).desc())
+
+        stmt = stmt.offset(offset).limit(limit)
+        result = await self.session.execute(stmt)
+        return list(result.unique().scalars().all())
+
+    async def report_issue(
+        self,
+        id: UUID,
+        report: ProductIssueReport,
+        partner: DeliveryPartner,
+    ) -> Product | None:
+        product = await self.get(id)
+        if product is None:
+            return None
+        if product.delivery_partner_id != partner.id:
+            raise ClientNotAuthorized(
+                "You are not authorized to report an issue for this product"
+            )
+        issue_status = (
+            ProductStatus.returned
+            if report.issue_type == "return_to_origin"
+            else (product.status or ProductStatus.in_transit)
+        )
+        await self.event_service.add(
+            product,
+            location=report.location,
+            status=issue_status,
+            description=f"[ISSUE: {report.issue_type}] {report.description}",
+        )
+        await self.session.refresh(product)
+        return product
 
     async def add(self, product_create: ProductCreate, seller: Seller) -> Product:
         new_product = Product(

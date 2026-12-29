@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Refund Request Update</title>
+</head>
+<body style="margin:0;padding:0;background-color:#FAF9F6;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 0;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #E5E7EB;">
+          <tr>
+            <td style="background:#2F4F4F;color:#ffffff;padding:24px 32px;">
+              <h1 style="margin:0;font-size:22px;">{{ app_name }} Refund Update</h1>
+              <p style="margin:6px 0 0;font-size:14px;opacity:0.9;">Order {{ order_id }}</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 32px;">
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.5;">
+                Your refund request (<code>{{ refund_request_id }}</code>) for order <strong>{{ order_id }}</strong>
+                in the amount of <strong>${{ amount }}</strong> has been
+                <strong style="text-transform:uppercase;">{{ decision }}</strong> by our Store Manager.
+              </p>
+              {% if manager_note %}
+              <p style="margin:16px 0;padding:12px 16px;background:#FAF9F6;border:1px solid #E5E7EB;border-radius:8px;font-size:14px;line-height:1.5;">
+                <strong>Manager note:</strong> {{ manager_note }}
+              </p>
+              {% endif %}
+              <p style="margin:16px 0 0;font-size:13px;color:#6B7280;">
+                If approved, please allow 3–5 business days for the refund to appear on your original payment method.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

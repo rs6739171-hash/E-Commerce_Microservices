@@ -1,7 +1,10 @@
 from functools import lru_cache
+import logging
 from pathlib import Path
 from urllib.parse import quote_plus
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 BASE_CONFIG = model_config = SettingsConfigDict(
@@ -63,7 +66,14 @@ def get_settings() -> Settings:
 
 @lru_cache
 def get_security_settings()->SecuritySettings:
-    return SecuritySettings()  # type: ignore[call-arg]
+    sec = SecuritySettings()  # type: ignore[call-arg]
+    if len(sec.JWT_SECRET.encode("utf-8")) < 32:
+        logger.warning(
+            "JWT_SECRET is shorter than 32 bytes (%d bytes). "
+            "Use a strong 32+ byte secret (e.g. `openssl rand -hex 32`) for production.",
+            len(sec.JWT_SECRET.encode("utf-8")),
+        )
+    return sec
 
 class NotificationSettings(BaseSettings):
     MAIL_USERNAME: str

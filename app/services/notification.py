@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 import logging
 from typing import Any
 from fastapi_mail import MessageSchema, MessageType
@@ -19,7 +20,9 @@ class NotificationService:
     def __init__(self) -> None:
         pass
 
-    async def send_email(self, recipients: list[EmailStr], subject: str, body: str) -> None:
+    async def send_email(
+        self, recipients: Sequence[EmailStr | str], subject: str, body: str
+    ) -> None:
         recipient_list = [str(recipient) for recipient in recipients]
         try:
             send_email_task.delay(
@@ -39,7 +42,7 @@ class NotificationService:
 
     async def send_email_with_template(
         self,
-        recipients: list[EmailStr],
+        recipients: Sequence[EmailStr | str],
         subject: str,
         context: dict[str, Any],
         template_name: str,
@@ -104,4 +107,28 @@ class NotificationService:
             subject=subject,
             context=context,
             template_name=f"mail_{status.value}.html",
+        )
+
+    async def send_refund_decision_email(
+        self,
+        recipient_email: str,
+        order_id: str,
+        refund_request_id: str,
+        amount: str,
+        decision: str,
+        manager_note: str = "",
+    ) -> None:
+        subject = f"{_app_settings.APP_NAME} Refund {decision.title()}: {order_id}"
+        await self.send_email_with_template(
+            recipients=[recipient_email],
+            subject=subject,
+            context={
+                "app_name": _app_settings.APP_NAME,
+                "order_id": order_id,
+                "refund_request_id": refund_request_id,
+                "amount": amount,
+                "decision": decision,
+                "manager_note": manager_note,
+            },
+            template_name="mail_refund_decision.html",
         )

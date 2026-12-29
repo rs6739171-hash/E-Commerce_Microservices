@@ -43,6 +43,11 @@ class EntityNotFound(AppException):
     detail = "Resource not found"
 
 
+class ConflictError(AppException):
+    status_code = status.HTTP_409_CONFLICT
+    detail = "Resource already exists"
+
+
 class ProductNotFound(EntityNotFound):
     detail = "Product not found"
 

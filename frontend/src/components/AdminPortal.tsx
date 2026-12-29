@@ -18,6 +18,7 @@ interface Props {
   token: string | null;
   onTokenChange: (token: string | null) => void;
   onNotify: (type: "success" | "error", msg: string) => void;
+  onPendingCountChange?: (count: number) => void;
 }
 
 type AdminTab = "products" | "sellers" | "partners" | "reviews" | "refunds";
@@ -25,7 +26,12 @@ type AdminTab = "products" | "sellers" | "partners" | "reviews" | "refunds";
 const inputCls =
   "mt-1.5 w-full rounded-xl border border-[#E5E7EB] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#111827] focus:border-[#2F4F4F] focus:outline-none";
 
-export function AdminPortal({ token, onTokenChange, onNotify }: Props) {
+export function AdminPortal({
+  token,
+  onTokenChange,
+  onNotify,
+  onPendingCountChange,
+}: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,6 +43,7 @@ export function AdminPortal({ token, onTokenChange, onNotify }: Props) {
   const [partners, setPartners] = useState<DeliveryPartner[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [refunds, setRefunds] = useState<RefundRequest[]>([]);
+  const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
 
   const loadAll = useCallback(
     async (activeToken: string) => {
@@ -56,6 +63,8 @@ export function AdminPortal({ token, onTokenChange, onNotify }: Props) {
         setPartners(part);
         setReviews(revs);
         setRefunds(reqs);
+        const pendingCount = reqs.filter((r) => r.decision === "pending").length;
+        onPendingCountChange?.(pendingCount);
       } catch (err) {
         onNotify(
           "error",
@@ -66,7 +75,7 @@ export function AdminPortal({ token, onTokenChange, onNotify }: Props) {
         setBusy(false);
       }
     },
-    [onNotify, onTokenChange]
+    [onNotify, onTokenChange, onPendingCountChange]
   );
 
   useEffect(() => {
@@ -101,8 +110,12 @@ export function AdminPortal({ token, onTokenChange, onNotify }: Props) {
   async function handleDecideRefund(id: string, approved: boolean) {
     if (!token) return;
     try {
-      const res = await api.adminDecideRefund(token, id, approved);
-      onNotify("success", `Refund for ${res.order_id} ${res.decision}`);
+      const note = (decisionNotes[id] ?? "").trim();
+      const res = await api.adminDecideRefund(token, id, approved, note);
+      onNotify(
+        "success",
+        `Refund for ${res.order_id} ${res.decision} — customer notified`
+      );
       void loadAll(token);
     } catch (err) {
       onNotify("error", err instanceof Error ? err.message : "Action failed");
@@ -202,12 +215,13 @@ export function AdminPortal({ token, onTokenChange, onNotify }: Props) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         {[
           { label: "Products", value: dashboard?.total_products ?? 0 },
           { label: "Sellers", value: dashboard?.total_sellers ?? 0 },
           { label: "Partners", value: dashboard?.total_delivery_partners ?? 0 },
           { label: "Reviews", value: dashboard?.total_reviews ?? 0 },
+          { label: "Pending Refunds", value: dashboard?.pending_refund_requests ?? 0 },
         ].map((stat) => (
           <div
             key={stat.label}
@@ -230,18 +244,26 @@ export function AdminPortal({ token, onTokenChange, onNotify }: Props) {
       <div className="rounded-xl border border-[#E5E7EB] bg-white p-6">
         <div className="mb-5 inline-flex flex-wrap rounded-full border border-[#E5E7EB] bg-[#FAF9F6] p-1 text-xs">
           {(["products", "sellers", "partners", "reviews", "refunds"] as AdminTab[]).map(
-            (t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTab(t)}
-                className={`rounded-full px-4 py-1.5 font-medium capitalize cursor-pointer ${
-                  tab === t ? "bg-[#2F4F4F] text-white" : "text-[#6B7280]"
-                }`}
-              >
-                {t}
-              </button>
-            )
+            (t) => {
+              const pendingCount = refunds.filter((r) => r.decision === "pending").length;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setTab(t)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-medium capitalize cursor-pointer ${
+                    tab === t ? "bg-[#2F4F4F] text-white" : "text-[#6B7280]"
+                  }`}
+                >
+                  <span>{t}</span>
+                  {t === "refunds" && pendingCount > 0 && (
+                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+              );
+            }
           )}
         </div>
 
@@ -395,28 +417,48 @@ export function AdminPortal({ token, onTokenChange, onNotify }: Props) {
                     </td>
                     <td className="py-3">
                       {req.decision === "pending" ? (
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            onClick={() => void handleDecideRefund(req.id, true)}
-                          >
-                            Approve
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            onClick={() => void handleDecideRefund(req.id, false)}
-                          >
-                            Reject
-                          </Button>
+                        <div className="space-y-2">
+                          <input
+                            value={decisionNotes[req.id] ?? ""}
+                            onChange={(e) =>
+                              setDecisionNotes((prev) => ({
+                                ...prev,
+                                [req.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Optional manager note for customer"
+                            className="w-full min-w-48 rounded-lg border border-[#E5E7EB] bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-[#111827] focus:border-[#2F4F4F] focus:outline-none"
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              onClick={() => void handleDecideRefund(req.id, true)}
+                            >
+                              Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => void handleDecideRefund(req.id, false)}
+                            >
+                              Reject
+                            </Button>
+                          </div>
                         </div>
                       ) : (
-                        <span className="text-xs text-[#6B7280]">
-                          Decided{" "}
-                          {req.decided_at
-                            ? new Date(req.decided_at).toLocaleDateString()
-                            : ""}
-                        </span>
+                        <div className="text-xs text-[#6B7280]">
+                          <div>
+                            Decided{" "}
+                            {req.decided_at
+                              ? new Date(req.decided_at).toLocaleDateString()
+                              : ""}
+                          </div>
+                          {req.manager_note && (
+                            <div className="mt-0.5 text-[#111827]">
+                              Note: {req.manager_note}
+                            </div>
+                          )}
+                        </div>
                       )}
                     </td>
                   </tr>

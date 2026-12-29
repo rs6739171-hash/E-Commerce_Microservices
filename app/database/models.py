@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio.session import AsyncSession
 from decimal import Decimal
 from sqlalchemy.dialects import postgresql
-from sqlalchemy import Column, ARRAY, INTEGER, Numeric
+from sqlalchemy import Column, ARRAY, INTEGER, Index, Numeric, text
 from typing import Any, List
 from pydantic import EmailStr
 from datetime import datetime, timezone, timedelta
@@ -127,7 +127,7 @@ class Review(SQLModel,table=True):
 
 class User(SQLModel):
     name:str
-    email:EmailStr
+    email:EmailStr = Field(index=True, unique=True)
     password_hash:str = Field(exclude=True)
     email_verified : bool = Field(default=False)
 
@@ -140,10 +140,25 @@ class Seller(User,table=True):
     zip_code : int | None = Field(default=None)
     created_at : datetime = Field(sa_type=postgresql.TIMESTAMP(timezone=True),
     default_factory=lambda: datetime.now(timezone.utc))
-    
-    address : str
     product: List[Product] = Relationship(back_populates="seller",
     sa_relationship_kwargs={"lazy":"selectin"})
+
+
+class Customer(User, table=True):
+    __tablename__ = "customer"
+    id: UUID = Field(
+        sa_column=Column(postgresql.UUID, primary_key=True, default=uuid4)
+    )
+    address: str | None = Field(default=None)
+    zip_code: int | None = Field(default=None)
+    created_at: datetime = Field(
+        sa_type=postgresql.TIMESTAMP(timezone=True),
+        default_factory=lambda: datetime.now(timezone.utc),
+    )
+    orders: List["Order"] = Relationship(
+        back_populates="customer_account",
+        sa_relationship_kwargs={"lazy": "selectin"},
+    )
 
 class DeliveryPartner(User,table=True):
     __tablename__= "delivery_partner"
@@ -174,10 +189,30 @@ class Order(SQLModel, table=True):
     __tablename__ = "orders"
     id: str = Field(primary_key=True)
     customer: str | None = Field(default=None)
+    customer_id: UUID | None = Field(
+        default=None, foreign_key="customer.id", index=True
+    )
+    product_id: UUID | None = Field(
+        default=None, foreign_key="products.id", index=True
+    )
+    delivery_partner_id: UUID | None = Field(
+        default=None, foreign_key="delivery_partner.id"
+    )
+    quantity: int = Field(default=1, ge=1)
+    shipping_address: str | None = Field(default=None)
+    destination_zip: int | None = Field(default=None)
     status: str | None = Field(default=None)
     amount: Decimal | None = Field(default=None, sa_type=Numeric(12, 2))
     delivered: bool = Field(default=False)
     refunded: bool = Field(default=False)
+    created_at: datetime = Field(
+        sa_type=postgresql.TIMESTAMP(timezone=True),
+        default_factory=lambda: datetime.now(timezone.utc),
+    )
+    customer_account: Customer | None = Relationship(
+        back_populates="orders",
+        sa_relationship_kwargs={"lazy": "selectin"},
+    )
     refund_requests: List["RefundRequest"] = Relationship(
         back_populates="order",
         sa_relationship_kwargs={"lazy": "selectin"},
@@ -186,10 +221,23 @@ class Order(SQLModel, table=True):
 
 class RefundRequest(SQLModel, table=True):
     __tablename__ = "refund_requests"
+    __table_args__ = (
+        Index(
+            "uq_refund_requests_order_pending",
+            "order_id",
+            unique=True,
+            postgresql_where=text("decision = 'pending'"),
+        ),
+    )
     id: UUID = Field(sa_column=Column(postgresql.UUID, primary_key=True, default=uuid4))
     thread_id: str
     order_id: str = Field(foreign_key="orders.id")
+    requested_by_customer_id: UUID | None = Field(
+        default=None, foreign_key="customer.id", index=True
+    )
     decision: str = Field(default="pending")
+    reason: str | None = Field(default=None)
+    manager_note: str | None = Field(default=None)
     amount: Decimal = Field(sa_type=Numeric(12, 2))
     created_at: datetime = Field(
         sa_type=postgresql.TIMESTAMP(timezone=True),

@@ -17,6 +17,7 @@ class DeliveryPartnerService(UserService[DeliveryPartner]):
             session,
             verify_path="/partner/verify",
             reset_path="/partner/reset_password_form",
+            role="partner",
         )
 
     async def add(self, credentials: DeliveryPartnerCreate) -> DeliveryPartner:

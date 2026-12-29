@@ -15,6 +15,7 @@ interface NavbarProps {
   activeView: AppView;
   onNavigate: (view: AppView) => void;
   cartCount: number;
+  adminPendingRefunds?: number;
   onOpenCart: () => void;
   onOpenSearch: () => void;
 }
@@ -32,6 +33,7 @@ export function Navbar({
   activeView,
   onNavigate,
   cartCount,
+  adminPendingRefunds = 0,
   onOpenCart,
   onOpenSearch,
 }: NavbarProps) {
@@ -70,13 +72,21 @@ export function Navbar({
                   key={link.id}
                   type="button"
                   onClick={() => onNavigate(link.id)}
-                  className={`rounded-full px-3.5 py-1.5 text-sm transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm transition-colors cursor-pointer ${
                     active
                       ? "bg-[#2F4F4F] text-white font-medium"
                       : "text-[#6B7280] hover:text-[#111827] hover:bg-black/5"
                   }`}
                 >
-                  {link.label}
+                  <span>{link.label}</span>
+                  {link.id === "admin" && adminPendingRefunds > 0 && (
+                    <span
+                      title={`${adminPendingRefunds} pending refund approval(s)`}
+                      className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white tabular-nums"
+                    >
+                      {adminPendingRefunds}
+                    </span>
+                  )}
                 </button>
               );
             })}

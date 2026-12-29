@@ -8,3 +8,6 @@ class AdminDashboardRead(BaseModel):
     total_sellers: int = Field(description="Total registered sellers")
     total_delivery_partners: int = Field(description="Total registered delivery partners")
     total_reviews: int = Field(description="Total customer reviews")
+    pending_refund_requests: int = Field(
+        default=0, description="Pending HITL refund requests awaiting Store Manager decision"
+    )

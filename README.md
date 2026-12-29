@@ -302,35 +302,67 @@ terraform plan
 terraform apply
 ```
 
-## Testing & Verification
+## One-Command Local Demo (Docker Compose)
 
 ```powershell
-.\.venv-win\Scripts\ty.exe check app/
+copy .env.example .env   # fill in Supabase, Gmail App Password, Gemini/Pinecone keys, 32+ byte JWT_SECRET
+docker compose up --build
+```
+
+- **Frontend UI:** `http://localhost:5173`
+- **Backend API:** `http://localhost:8000` (runs `alembic upgrade head` automatically on startup)
+- **Swagger UI:** `http://localhost:8000/docs`
+- **Celery Worker:** runs with `--concurrency=1` connected to `shoply-redis`
+
+## Testing & AI Evaluation
+
+```powershell
+.\.venv-win\Scripts\ty.exe check --python .\.venv-win\Scripts\python.exe app/
+.\.venv-win\Scripts\python.exe -m app.tests.eval_assistant
 .\.venv-win\Scripts\pytest.exe app/tests/test_main.py -v
 cd frontend; npm run build
 ```
 
+### Measured AI Assistant, Guardrails, RBAC & HITL Evaluation (`eval_assistant.py`)
+
+| Suite | Result | Notes |
+| --- | --- | --- |
+| Overall (`app.tests.eval_assistant`) | **17 / 17 passed** (`avg 557.8 ms`) | Zero skipped, isolated DB fixture cleanup |
+| Guardrails (injection, secrets, cross-customer phrase, off-topic, 500-word limit, legitimate query) | **6 / 6 passed** (`0.1–105.4 ms`) | Fast deterministic pre-checks before LLM call |
+| RAG Policy Retrieval (Pinecone / DB fallback) | **1 / 1 passed** (`4623.4 ms`) | Grounded store policies (`docs=4`) |
+| RBAC & Ownership (Partner/Seller refund denial, cross-customer read/refund denial, Admin access) | **5 / 5 passed** (`0.1–548.7 ms`) | Enforced deterministically in Python tools + JWT |
+| Deterministic Refund Rules & Closed-Loop HITL (already refunded, in-transit, >30-day window, duplicate idempotency, manager decision + email/thread update) | **5 / 5 passed** (`320.5–1525.7 ms`) | Backed by PostgreSQL partial unique index `uq_refund_requests_order_pending` |
+
+> **Security & Observability Notes:**
+> - Set `JWT_SECRET` to at least 32 bytes (`openssl rand -hex 32`); startup logs a warning if shorter.
+> - Production CI/CD (`.github/workflows/deploy.yml`) strips accidental surrounding quotes in `.env.prod`, runs `alembic upgrade head`, starts `shoply-redis`, `shoply-backend`, and `shoply-celery --concurrency=1`, and prints recent container logs. For direct interactive shell access without SSH `.pem` keys, attach an AWS IAM instance profile for SSM Session Manager on EC2.
+
 ## API Endpoints
 
-### Products, Tags & Reviews
+### Products, Tags, Issues & Reviews
+- `GET /products` — List catalog products with `search`, `tag`, `min_price`, `max_price`, `in_stock`, `sort`, `limit`, and `offset`
 - `GET /track?id={uuid}` — Render HTML order tracking page (`track.html`)
 - `GET /{id}` — Get product details, timeline, and tags
 - `GET /products/{id}/timeline` — Get chronological `ProductEvent` timeline
 - `POST /products` — Create product, auto-assign delivery partner, record `placed` event, queue email *(Seller)*
 - `PATCH /products?id={uuid}` — Update status/location/description, queue email, broadcast WebSocket event *(Delivery Partner)*
+- `POST /products/{id}/report-issue` — Report `damaged`, `failed_attempt`, or `return_to_origin` delivery exception *(Delivery Partner)*
 - `DELETE /products/?id={uuid}` — Delete product and cascade events/reviews *(Seller)*
 - `GET /products/tag`, `POST /products/tag`, `DELETE /products/tag` — List, attach, and detach product tags
 - `GET /review?token=...` & `POST /review?token=...` — Render and submit customer product review
 
-### Seller (`/seller`) & Delivery Partner (`/partner`)
-- `POST /*/signup`, `GET /*/verify`, `POST /*/login`, `POST /*/google-login`, `GET /*/dashboard`, `GET /*/logout`, `GET /*/forgot_password`, `GET /*/reset_password_form`, `POST /*/reset_password`
+### Customer (`/customer`), Seller (`/seller`) & Delivery Partner (`/partner`)
+- `POST /*/signup` (returns `409` on duplicate email), `GET /*/verify`, `POST /*/login`, `POST /*/google-login`, `GET /*/dashboard`, `GET /*/logout`, `GET /*/forgot_password`, `GET /*/reset_password_form`, `POST /*/reset_password`
+- `POST /customer/checkout` & `GET /customer/orders` — Create and list unified PostgreSQL `Order` records linked to `Customer`, `Product`, and `DeliveryPartner`
 - `PATCH /partner/profile` — Update serviceable zip codes and max handling capacity
 
 ### Admin (`/admin`) & AI Assistant (`/assistant`)
-- `POST /admin/login`, `POST /admin/google-login`, `GET /admin/logout`, `GET /admin/dashboard`, `GET /admin/products`, `GET /admin/sellers`, `GET /admin/partners`, `GET /admin/reviews`
-- `GET /admin/refund-requests` & `POST /admin/refund-requests/{refund_request_id}/decide` — List and approve/reject Store Manager HITL refund requests
-- `POST /assistant/chat` — Guarded Google ADK customer support chat with LangSmith tracing and HITL waiting time
+- `POST /admin/login`, `POST /admin/google-login`, `GET /admin/logout`, `GET /admin/dashboard` (includes `pending_refund_requests`), `GET /admin/products`, `GET /admin/sellers`, `GET /admin/partners`, `GET /admin/reviews`
+- `GET /admin/refund-requests` & `POST /admin/refund-requests/{refund_request_id}/decide` — List and approve/reject Store Manager HITL refund requests (persists `manager_note`, appends to chat thread, broadcasts WebSocket update, sends customer email)
+- `POST /assistant/chat` — **JWT-authenticated** guarded Google ADK support chat deriving identity & role server-side (RBAC + ownership + 30-day window + idempotent HITL pause)
+- `GET /assistant/threads/{thread_id}/messages` — Load persisted thread messages owned by the authenticated actor (or any thread for Admin)
 
 ### WebSockets
 - `WS /ws/products/{product_id}` — Live product status & timeline updates
-- `WS /ws/admin?token={jwt}` — Live store-wide event stream for the Admin console
+- `WS /ws/admin?token={jwt}` — Live store-wide event stream (products, orders, refund requests & decisions)
+- `WS /ws/support/{thread_id}?token={jwt}` — Live customer thread updates for async Store Manager HITL refund decisions

@@ -94,32 +94,3 @@ def decode_url_safe_token(
         )
     except (BadSignature, SignatureExpired):
         return None
-
-
-async def verify_google_id_token(id_token: str) -> dict[str, str]:
-    client_id = google_auth_settings.GOOGLE_CLIENT_ID.strip()
-    if not client_id:
-        raise BadRequestError(
-            "Google login is not configured (missing GOOGLE_CLIENT_ID)"
-        )
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        res = await client.get(
-            "https://oauth2.googleapis.com/tokeninfo",
-            params={"id_token": id_token},
-        )
-    if res.status_code != 200:
-        raise InvalidToken("Invalid Google ID token")
-    payload = res.json()
-    if payload.get("aud") != client_id or payload.get("email_verified") not in (
-        True,
-        "true",
-    ):
-        raise InvalidToken("Invalid Google ID token")
-    email = payload.get("email")
-    if not isinstance(email, str) or not email:
-        raise InvalidToken("Google account email not available")
-    name = payload.get("name")
-    return {
-        "email": email,
-        "name": name if isinstance(name, str) and name else email.split("@")[0],
-    }

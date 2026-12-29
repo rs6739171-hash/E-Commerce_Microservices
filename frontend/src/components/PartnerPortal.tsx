@@ -3,6 +3,7 @@ import { LogOut, Truck } from "lucide-react";
 import { api } from "../api/client";
 import {
   ALL_STATUSES,
+  type DeliveryIssueType,
   type DeliveryPartner,
   type ProductStatus,
 } from "../types/api";
@@ -36,6 +37,11 @@ export function PartnerPortal({ token, onTokenChange, onNotify }: Props) {
   const [status, setStatus] = useState<ProductStatus>("in_transit");
   const [location, setLocation] = useState("");
   const [description, setDescription] = useState("");
+
+  const [issueProductId, setIssueProductId] = useState("");
+  const [issueType, setIssueType] = useState<DeliveryIssueType>("damaged");
+  const [issueLocation, setIssueLocation] = useState("");
+  const [issueDesc, setIssueDesc] = useState("");
 
   useEffect(() => {
     if (!token) {
@@ -123,6 +129,25 @@ export function PartnerPortal({ token, onTokenChange, onNotify }: Props) {
       onNotify("success", `Updated ${updated.name} → ${updated.status}`);
     } catch (err) {
       onNotify("error", err instanceof Error ? err.message : "Shipment update failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleReportIssue(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setBusy(true);
+    try {
+      const updated = await api.reportProductIssue(token, issueProductId.trim(), {
+        issue_type: issueType,
+        location: issueLocation ? Number(issueLocation) : undefined,
+        description: issueDesc.trim(),
+      });
+      setIssueDesc("");
+      onNotify("success", `Reported ${issueType.replace(/_/g, " ")} on ${updated.name}`);
+    } catch (err) {
+      onNotify("error", err instanceof Error ? err.message : "Issue report failed");
     } finally {
       setBusy(false);
     }
@@ -358,6 +383,65 @@ export function PartnerPortal({ token, onTokenChange, onNotify }: Props) {
           <Button type="submit" variant="secondary" size="lg" disabled={busy}>
             Save Profile
           </Button>
+        </form>
+      </section>
+
+      <section className="rounded-xl border border-[#E5E7EB] bg-white p-6 lg:col-span-2">
+        <h2 className="font-editorial text-3xl text-[#111827]">
+          Report Delivery Issue
+        </h2>
+        <p className="mt-1 text-xs text-[#6B7280]">
+          Delivery partners report exceptions here (damaged package, failed delivery attempt, or return to origin). Customer refunds are initiated only by the customer who placed the order.
+        </p>
+        <form onSubmit={handleReportIssue} className="mt-5 grid gap-4 md:grid-cols-12">
+          <label className="block text-xs font-medium text-[#6B7280] md:col-span-4">
+            Product UUID
+            <input
+              className={inputCls}
+              value={issueProductId}
+              onChange={(e) => setIssueProductId(e.target.value)}
+              placeholder="Assigned product UUID"
+              required
+            />
+          </label>
+          <label className="block text-xs font-medium text-[#6B7280] md:col-span-3">
+            Issue Type
+            <select
+              className={inputCls}
+              value={issueType}
+              onChange={(e) => setIssueType(e.target.value as DeliveryIssueType)}
+            >
+              <option value="damaged">Damaged package</option>
+              <option value="failed_attempt">Failed delivery attempt</option>
+              <option value="return_to_origin">Return to origin</option>
+            </select>
+          </label>
+          <label className="block text-xs font-medium text-[#6B7280] md:col-span-2">
+            Location Zip
+            <input
+              type="number"
+              className={`${inputCls} tabular-nums`}
+              value={issueLocation}
+              onChange={(e) => setIssueLocation(e.target.value)}
+              placeholder="11003"
+            />
+          </label>
+          <label className="block text-xs font-medium text-[#6B7280] md:col-span-9">
+            Exception Details
+            <input
+              className={inputCls}
+              value={issueDesc}
+              onChange={(e) => setIssueDesc(e.target.value)}
+              placeholder="Describe package damage or delivery failure"
+              minLength={3}
+              required
+            />
+          </label>
+          <div className="flex items-end md:col-span-3">
+            <Button type="submit" variant="danger" size="lg" className="w-full" disabled={busy}>
+              Report Issue
+            </Button>
+          </div>
         </form>
       </section>
     </div>

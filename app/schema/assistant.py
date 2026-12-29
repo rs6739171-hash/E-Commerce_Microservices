@@ -10,10 +10,17 @@ class OrderRead(BaseModel):
 
     id: str
     customer: str | None = None
+    customer_id: UUID | None = None
+    product_id: UUID | None = None
+    delivery_partner_id: UUID | None = None
+    quantity: int = 1
+    shipping_address: str | None = None
+    destination_zip: int | None = None
     status: str | None = None
     amount: Decimal | None = None
     delivered: bool
     refunded: bool
+    created_at: datetime | None = None
 
 
 class RefundRequestRead(BaseModel):
@@ -22,7 +29,10 @@ class RefundRequestRead(BaseModel):
     id: UUID
     thread_id: str
     order_id: str
+    requested_by_customer_id: UUID | None = None
     decision: str
+    reason: str | None = None
+    manager_note: str | None = None
     amount: Decimal
     created_at: datetime
     decided_at: datetime | None = None

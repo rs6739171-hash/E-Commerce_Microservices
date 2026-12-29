@@ -170,6 +170,8 @@ jobs:
             ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}
             GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}
             EOF
+            # Strip accidental surrounding quotes from GitHub secrets/vars for Docker --env-file
+            sed -i -E 's/^([A-Za-z0-9_]+)="(.*)"$/\1=\2/; s/^([A-Za-z0-9_]+)='\''(.*)'\''$/\1=\2/' /home/ec2-user/.env.prod
             chmod 600 /home/ec2-user/.env.prod
             if ! command -v docker >/dev/null 2>&1; then
               sudo dnf install -y docker
@@ -182,9 +184,14 @@ jobs:
             sudo docker stop shoply-redis || true
             sudo docker rm shoply-redis || true
             sudo docker run -d --name shoply-redis --restart unless-stopped --network shoply-net -p 6379:6379 redis:7-alpine
+            sudo docker run --rm --network shoply-net --env-file /home/ec2-user/.env.prod -e REDIS_HOST=shoply-redis -e REDIS_PORT=6379 "$REGISTRY/shoply-backend:latest" alembic upgrade head
             sudo docker stop shoply-backend || true
             sudo docker rm shoply-backend || true
             sudo docker run -d --name shoply-backend --restart unless-stopped --network shoply-net --env-file /home/ec2-user/.env.prod -e REDIS_HOST=shoply-redis -e REDIS_PORT=6379 -e APP_DOMAIN="${{ steps.ec2-ips.outputs.frontend_ip }}/api" -p 8000:8000 "$REGISTRY/shoply-backend:latest"
             sudo docker stop shoply-celery || true
             sudo docker rm shoply-celery || true
-            sudo docker run -d --name shoply-celery --restart unless-stopped --network shoply-net --env-file /home/ec2-user/.env.prod -e REDIS_HOST=shoply-redis -e REDIS_PORT=6379 -e APP_DOMAIN="${{ steps.ec2-ips.outputs.frontend_ip }}/api" "$REGISTRY/shoply-backend:latest" celery -A app.worker.tasks worker --loglevel=info
+            sudo docker run -d --name shoply-celery --restart unless-stopped --network shoply-net --env-file /home/ec2-user/.env.prod -e REDIS_HOST=shoply-redis -e REDIS_PORT=6379 -e APP_DOMAIN="${{ steps.ec2-ips.outputs.frontend_ip }}/api" "$REGISTRY/shoply-backend:latest" celery -A app.worker.tasks worker --concurrency=1 --loglevel=info
+            sleep 5
+            sudo docker ps --format "table {{.Names}}\t{{.Status}}"
+            sudo docker logs --tail 25 shoply-backend || true
+            sudo docker logs --tail 25 shoply-celery || true

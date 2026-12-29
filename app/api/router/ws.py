@@ -41,3 +41,27 @@ async def admin_events_ws(websocket: WebSocket, token: str) -> None:
             await websocket.receive_text()
     except WebSocketDisconnect:
         ws_manager.disconnect(channel, websocket)
+
+
+@router.websocket("/ws/support/{thread_id}")
+async def support_thread_ws(
+    websocket: WebSocket,
+    thread_id: str,
+    token: str,
+) -> None:
+    data = decode_access_token(token)
+    if data is None or await is_jti_blacklisted(data["jti"]):
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+    user = data.get("user")
+    if not isinstance(user, dict):
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
+    channel = f"support:{thread_id}"
+    await ws_manager.connect(channel, websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(channel, websocket)

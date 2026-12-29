@@ -1,17 +1,23 @@
 import type {
   AdminDashboard,
   AssistantChatResponse,
+  CheckoutResponse,
+  Customer,
+  CustomerCreate,
   DeliveryPartner,
   DeliveryPartnerCreate,
   DeliveryPartnerUpdate,
+  OrderRecord,
   Product,
   ProductCreate,
   ProductEvent,
+  ProductIssueReport,
   ProductUpdate,
   RefundRequest,
   Review,
   Seller,
   SellerCreate,
+  SupportMessage,
   TagName,
   TokenResponse,
 } from "../types/api";
@@ -77,6 +83,38 @@ function oauthForm(email: string, password: string): URLSearchParams {
 
 export const api = {
   // Public product & tracking
+  listProducts: (params?: {
+    search?: string;
+    tag?: TagName;
+    min_price?: number;
+    max_price?: number;
+    in_stock?: boolean;
+    sort?: "newest" | "price_asc" | "price_desc";
+    limit?: number;
+    offset?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set("search", params.search);
+    if (params?.tag) qs.set("tag", params.tag);
+    if (params?.min_price !== undefined) qs.set("min_price", String(params.min_price));
+    if (params?.max_price !== undefined) qs.set("max_price", String(params.max_price));
+    if (params?.in_stock) qs.set("in_stock", "true");
+    if (params?.sort) qs.set("sort", params.sort);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request<Product[]>(`/products${suffix}`);
+  },
+  reportProductIssue: (
+    token: string,
+    id: string,
+    payload: ProductIssueReport
+  ) =>
+    request<Product>(`/products/${encodeURIComponent(id)}/report-issue`, {
+      method: "POST",
+      token,
+      body: JSON.stringify(payload),
+    }),
   getProduct: (id: string) => request<Product>(`/${encodeURIComponent(id)}`),
   getProductTimeline: (id: string) =>
     request<ProductEvent[]>(`/products/${encodeURIComponent(id)}/timeline`),
@@ -206,18 +244,63 @@ export const api = {
       }
     ),
 
-  // AI Customer Support Assistant
+  // Customer
+  customerSignup: (payload: CustomerCreate) =>
+    request<Customer>("/customer/signup", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  customerLogin: (email: string, password: string) =>
+    request<TokenResponse>("/customer/login", {
+      method: "POST",
+      body: oauthForm(email, password),
+    }),
+  customerGoogleLogin: (credential: string) =>
+    request<TokenResponse>("/customer/google-login", {
+      method: "POST",
+      body: JSON.stringify({ credential }),
+    }),
+  customerForgotPassword: (email: string) =>
+    request<{ detail: string }>(
+      `/customer/forgot_password?email=${encodeURIComponent(email)}`
+    ),
+  customerDashboard: (token: string) =>
+    request<Customer>("/customer/dashboard", { token }),
+  customerOrders: (token: string) =>
+    request<OrderRecord[]>("/customer/orders", { token }),
+  customerCheckout: (
+    token: string,
+    payload: {
+      items: { product_id: string; quantity: number }[];
+      shipping_address: string;
+      zip_code: number;
+    }
+  ) =>
+    request<CheckoutResponse>("/customer/checkout", {
+      method: "POST",
+      token,
+      body: JSON.stringify(payload),
+    }),
+  customerLogout: (token: string) =>
+    request<{ detail: string }>("/customer/logout", { token }),
+
+  // AI Customer Support Assistant (JWT authenticated; role derived server-side)
   assistantChat: (
+    token: string,
     message: string,
-    threadId?: string | null,
-    customerId = "storefront-user"
+    threadId?: string | null
   ) =>
     request<AssistantChatResponse>("/assistant/chat", {
       method: "POST",
+      token,
       body: JSON.stringify({
         message,
         thread_id: threadId ?? null,
-        customer_id: customerId,
       }),
     }),
+  assistantThreadMessages: (token: string, threadId: string) =>
+    request<SupportMessage[]>(
+      `/assistant/threads/${encodeURIComponent(threadId)}/messages`,
+      { token }
+    ),
 };

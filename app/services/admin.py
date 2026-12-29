@@ -56,6 +56,14 @@ class AdminService:
             await self.session.scalar(select(func.count()).select_from(DeliveryPartner)) or 0
         )
         total_reviews = await self.session.scalar(select(func.count()).select_from(Review)) or 0
+        pending_refunds = (
+            await self.session.scalar(
+                select(func.count())
+                .select_from(RefundRequest)
+                .where(col(RefundRequest.decision) == "pending")
+            )
+            or 0
+        )
         return AdminDashboardRead(
             admin_name=admin_settings.ADMIN_NAME,
             admin_email=admin_settings.ADMIN_EMAIL,
@@ -63,6 +71,7 @@ class AdminService:
             total_sellers=total_sellers,
             total_delivery_partners=total_partners,
             total_reviews=total_reviews,
+            pending_refund_requests=pending_refunds,
         )
 
     async def get_all_products(self) -> list[Product]:

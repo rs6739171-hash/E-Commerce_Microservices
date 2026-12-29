@@ -1,4 +1,54 @@
-export type UserRole = "seller" | "partner" | "admin";
+export type UserRole = "customer" | "seller" | "partner" | "admin";
+
+export interface Customer {
+  id: string;
+  name: string;
+  email: string;
+  zip_code: number | null;
+  address: string | null;
+}
+
+export interface CustomerCreate {
+  name: string;
+  email: string;
+  password: string;
+  zip_code?: number | null;
+  address?: string | null;
+}
+
+export interface OrderRecord {
+  id: string;
+  customer: string | null;
+  customer_id: string | null;
+  product_id: string | null;
+  delivery_partner_id: string | null;
+  quantity: number;
+  shipping_address: string | null;
+  destination_zip: number | null;
+  status: string | null;
+  amount: string | null;
+  delivered: boolean;
+  refunded: boolean;
+  created_at: string | null;
+}
+
+export interface CheckoutResponse {
+  orders: OrderRecord[];
+  subtotal: string;
+  shipping: string;
+  total: string;
+}
+
+export type DeliveryIssueType =
+  | "damaged"
+  | "failed_attempt"
+  | "return_to_origin";
+
+export interface ProductIssueReport {
+  issue_type: DeliveryIssueType;
+  location?: number;
+  description: string;
+}
 
 export type ProductStatus =
   | "placed"
@@ -131,6 +181,7 @@ export interface AdminDashboard {
   total_sellers: number;
   total_delivery_partners: number;
   total_reviews: number;
+  pending_refund_requests: number;
 }
 
 export interface TokenResponse {
@@ -146,11 +197,22 @@ export interface AssistantChatResponse {
   waiting_message: string | null;
 }
 
+export interface SupportMessage {
+  id: string;
+  thread_id: string | null;
+  role: string | null;
+  content: string | null;
+  created_at: string;
+}
+
 export interface RefundRequest {
   id: string;
   thread_id: string;
   order_id: string;
+  requested_by_customer_id?: string | null;
   decision: string;
+  reason?: string | null;
+  manager_note?: string | null;
   amount: string;
   created_at: string;
   decided_at: string | null;

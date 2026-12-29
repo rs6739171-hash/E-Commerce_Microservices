@@ -14,8 +14,8 @@ import { ProductDetailModal } from "./components/ProductDetailModal";
 import { SellerPortal } from "./components/SellerPortal";
 import { StorefrontCatalogView } from "./components/StorefrontCatalogView";
 import { SupportChatDrawer } from "./components/SupportChatDrawer";
-import { ALL_TAGS, type Product } from "./types/api";
-import type { CartItem, LocalOrder } from "./types/store";
+import type { OrderRecord, Product, UserRole } from "./types/api";
+import type { CartItem } from "./types/store";
 
 export function App() {
   const [view, setView] = useState<AppView>("storefront");
@@ -36,15 +36,13 @@ export function App() {
     }
   });
 
-  const [orders, setOrders] = useState<LocalOrder[]>(() => {
-    try {
-      const raw = localStorage.getItem("shoply_orders");
-      return raw ? (JSON.parse(raw) as LocalOrder[]) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [adminPendingRefunds, setAdminPendingRefunds] = useState(0);
 
+  const [customerToken, setCustomerToken] = useState<string | null>(() =>
+    localStorage.getItem("shoply_customer_token")
+  );
   const [sellerToken, setSellerToken] = useState<string | null>(() =>
     localStorage.getItem("shoply_seller_token")
   );
@@ -60,10 +58,6 @@ export function App() {
   }, [cart]);
 
   useEffect(() => {
-    localStorage.setItem("shoply_orders", JSON.stringify(orders));
-  }, [orders]);
-
-  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -77,26 +71,49 @@ export function App() {
   const loadCatalog = useCallback(async () => {
     setLoadingCatalog(true);
     try {
-      const results = await Promise.allSettled(
-        ALL_TAGS.map((tag) => api.getProductsByTag(tag))
-      );
-      const map = new Map<string, Product>();
-      for (const res of results) {
-        if (res.status === "fulfilled") {
-          for (const item of res.value) {
-            map.set(item.id, item);
-          }
-        }
-      }
-      setProducts(Array.from(map.values()));
+      const data = await api.listProducts({ limit: 100, sort: "newest" });
+      setProducts(data);
+    } catch {
+      setProducts([]);
     } finally {
       setLoadingCatalog(false);
+    }
+  }, []);
+
+  const loadCustomerOrders = useCallback(async (token: string) => {
+    setLoadingOrders(true);
+    try {
+      const rows = await api.customerOrders(token);
+      setOrders(rows);
+    } catch {
+      setOrders([]);
+    } finally {
+      setLoadingOrders(false);
     }
   }, []);
 
   useEffect(() => {
     void loadCatalog();
   }, [loadCatalog]);
+
+  useEffect(() => {
+    if (!customerToken) {
+      setOrders([]);
+      return;
+    }
+    void loadCustomerOrders(customerToken);
+  }, [customerToken, loadCustomerOrders]);
+
+  useEffect(() => {
+    if (!adminToken) {
+      setAdminPendingRefunds(0);
+      return;
+    }
+    api
+      .adminDashboard(adminToken)
+      .then((dash) => setAdminPendingRefunds(dash.pending_refund_requests ?? 0))
+      .catch(() => setAdminPendingRefunds(0));
+  }, [adminToken]);
 
   const notify = useCallback((type: "success" | "error", msg: string) => {
     if (type === "success") toast.success(msg);
@@ -138,6 +155,12 @@ export function App() {
     });
   }, []);
 
+  const updateCustomerToken = useCallback((t: string | null) => {
+    setCustomerToken(t);
+    if (t) localStorage.setItem("shoply_customer_token", t);
+    else localStorage.removeItem("shoply_customer_token");
+  }, []);
+
   const updateSellerToken = useCallback((t: string | null) => {
     setSellerToken(t);
     if (t) localStorage.setItem("shoply_seller_token", t);
@@ -156,6 +179,32 @@ export function App() {
     else localStorage.removeItem("shoply_admin_token");
   }, []);
 
+  // Derive the active chat identity from the current portal or logged-in Customer session
+  let chatAuthToken: string | null = null;
+  let chatAuthRole: UserRole | null = null;
+  if (view === "partner" && partnerToken) {
+    chatAuthToken = partnerToken;
+    chatAuthRole = "partner";
+  } else if (view === "seller" && sellerToken) {
+    chatAuthToken = sellerToken;
+    chatAuthRole = "seller";
+  } else if (view === "admin" && adminToken) {
+    chatAuthToken = adminToken;
+    chatAuthRole = "admin";
+  } else if (customerToken) {
+    chatAuthToken = customerToken;
+    chatAuthRole = "customer";
+  } else if (adminToken) {
+    chatAuthToken = adminToken;
+    chatAuthRole = "admin";
+  } else if (sellerToken) {
+    chatAuthToken = sellerToken;
+    chatAuthRole = "seller";
+  } else if (partnerToken) {
+    chatAuthToken = partnerToken;
+    chatAuthRole = "partner";
+  }
+
   const cartCount = cart.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
@@ -166,6 +215,7 @@ export function App() {
         activeView={view}
         onNavigate={setView}
         cartCount={cartCount}
+        adminPendingRefunds={adminPendingRefunds}
         onOpenCart={() => setCartOpen(true)}
         onOpenSearch={() => setSearchOpen(true)}
       />
@@ -187,9 +237,13 @@ export function App() {
         {view === "checkout" && (
           <CheckoutView
             items={cart}
-            onCompleteOrder={(order) => {
-              setOrders((prev) => [order, ...prev]);
+            customerToken={customerToken}
+            onCustomerTokenChange={updateCustomerToken}
+            onNotify={notify}
+            onCompleteOrder={(created) => {
+              setOrders((prev) => [...created, ...prev]);
               setCart([]);
+              void loadCatalog();
               setView("orders");
             }}
             onBackToCatalog={() => setView("catalog")}
@@ -198,7 +252,11 @@ export function App() {
 
         {view === "orders" && (
           <OrdersAndTrackView
+            customerToken={customerToken}
+            onCustomerTokenChange={updateCustomerToken}
             orders={orders}
+            loadingOrders={loadingOrders}
+            onNotify={notify}
             onBrowseCatalog={() => setView("catalog")}
           />
         )}
@@ -225,6 +283,7 @@ export function App() {
             token={adminToken}
             onTokenChange={updateAdminToken}
             onNotify={notify}
+            onPendingCountChange={setAdminPendingRefunds}
           />
         )}
       </main>
@@ -265,6 +324,9 @@ export function App() {
       <SupportChatDrawer
         open={supportOpen}
         onClose={() => setSupportOpen(false)}
+        authToken={chatAuthToken}
+        authRole={chatAuthRole}
+        onRequestCustomerLogin={() => setView("orders")}
       />
     </div>
   );
