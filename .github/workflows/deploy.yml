@@ -178,6 +178,13 @@ jobs:
             fi
             aws ecr get-login-password --region "${{ vars.AWS_REGION }}" | sudo docker login --username AWS --password-stdin "$REGISTRY"
             sudo docker pull "$REGISTRY/shoply-backend:latest"
+            sudo docker network inspect shoply-net >/dev/null 2>&1 || sudo docker network create shoply-net
+            sudo docker stop shoply-redis || true
+            sudo docker rm shoply-redis || true
+            sudo docker run -d --name shoply-redis --restart unless-stopped --network shoply-net -p 6379:6379 redis:7-alpine
             sudo docker stop shoply-backend || true
             sudo docker rm shoply-backend || true
-            sudo docker run -d --name shoply-backend --restart unless-stopped --env-file /home/ec2-user/.env.prod -p 8000:8000 "$REGISTRY/shoply-backend:latest"
+            sudo docker run -d --name shoply-backend --restart unless-stopped --network shoply-net --env-file /home/ec2-user/.env.prod -e REDIS_HOST=shoply-redis -e REDIS_PORT=6379 -e APP_DOMAIN="${{ steps.ec2-ips.outputs.frontend_ip }}/api" -p 8000:8000 "$REGISTRY/shoply-backend:latest"
+            sudo docker stop shoply-celery || true
+            sudo docker rm shoply-celery || true
+            sudo docker run -d --name shoply-celery --restart unless-stopped --network shoply-net --env-file /home/ec2-user/.env.prod -e REDIS_HOST=shoply-redis -e REDIS_PORT=6379 -e APP_DOMAIN="${{ steps.ec2-ips.outputs.frontend_ip }}/api" "$REGISTRY/shoply-backend:latest" celery -A app.worker.tasks worker --loglevel=info

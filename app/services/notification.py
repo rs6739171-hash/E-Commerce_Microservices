@@ -1,13 +1,18 @@
+import logging
 from typing import Any
+from fastapi_mail import MessageSchema, MessageType
 from pydantic import EmailStr
 
 from app.config import _app_settings
 from app.database.models import Product, ProductStatus
 from app.utils import generate_url_safe_token
 from app.worker.tasks import (
+    _get_fastmail,
     send_email as send_email_task,
     send_email_with_template as send_email_with_template_task,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class NotificationService:
@@ -15,11 +20,22 @@ class NotificationService:
         pass
 
     async def send_email(self, recipients: list[EmailStr], subject: str, body: str) -> None:
-        send_email_task.delay(
-            recipients=[str(recipient) for recipient in recipients],
-            subject=subject,
-            body=body,
-        )
+        recipient_list = [str(recipient) for recipient in recipients]
+        try:
+            send_email_task.delay(
+                recipients=recipient_list,
+                subject=subject,
+                body=body,
+            )
+        except Exception as exc:
+            logger.warning("Celery send_email enqueue failed (%s); sending inline.", exc)
+            message = MessageSchema(
+                recipients=recipient_list,  # type: ignore[arg-type]
+                subject=subject,
+                body=body,
+                subtype=MessageType.html,
+            )
+            await _get_fastmail().send_message(message)
 
     async def send_email_with_template(
         self,
@@ -28,12 +44,26 @@ class NotificationService:
         context: dict[str, Any],
         template_name: str,
     ) -> None:
-        send_email_with_template_task.delay(
-            recipients=[str(recipient) for recipient in recipients],
-            subject=subject,
-            context=context,
-            template_name=template_name,
-        )
+        recipient_list = [str(recipient) for recipient in recipients]
+        try:
+            send_email_with_template_task.delay(
+                recipients=recipient_list,
+                subject=subject,
+                context=context,
+                template_name=template_name,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Celery send_email_with_template enqueue failed (%s); sending inline.",
+                exc,
+            )
+            message = MessageSchema(
+                recipients=recipient_list,  # type: ignore[arg-type]
+                subject=subject,
+                template_body=context,
+                subtype=MessageType.html,
+            )
+            await _get_fastmail().send_message(message, template_name=template_name)
 
     async def send_product_event_email(
         self,
